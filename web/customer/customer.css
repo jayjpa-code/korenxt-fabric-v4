@@ -1,0 +1,30 @@
+:root[data-astryx-theme='kasturi'],
+:root[data-astryx-theme='kasturi'] [data-astryx-theme='kasturi'] {
+  --color-accent: var(--customer-primary, #0d493b);
+  --color-accent-muted: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  --color-text-accent: var(--customer-interactive, #18624c);
+  --color-icon-accent: var(--color-text-accent);
+  --color-on-accent: #fcfcfe;
+  --color-background-body: var(--customer-canvas, #f3f7f3);
+}
+
+.customer-app { height: 100dvh; }
+.customer-sign-in { width: min(100%, 29rem); margin-inline: auto; }
+.customer-layout { display: grid; gap: var(--spacing-4); width: min(100%, 62rem); }
+.customer-list-label { display: flex; gap: var(--spacing-2); flex-wrap: wrap; align-items: center; }
+.customer-money-ledger :is(th, td):last-child:not([colspan]) { text-align: end; }
+.customer-facts { display: grid; gap: var(--spacing-2); margin: 0; }
+.customer-facts > div { display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-4); }
+.customer-facts dt { color: var(--color-text-secondary); }
+.customer-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+.customer-app .kasturi-rail [aria-label='Search (/)'],
+.customer-app :is(.kasturi-rail, .kasturi-shell-bar) [aria-label^='Notifications,'],
+.customer-app .kasturi-shell-user [aria-label='Sign out'],
+.customer-app .kasturi-shell-who > :first-child:not(.kasturi-shell-user),
+.customer-app .kasturi-status-keys { display: none; }
+
+.customer-app--with-logo :is(.kasturi-rail-mark, .kasturi-phone-mark) {
+  color: transparent;
+  background: var(--color-background-surface) url('/brand/logo') center / contain no-repeat;
+}

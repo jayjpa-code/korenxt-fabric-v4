@@ -13,40 +13,14 @@ assert.equal(JSON.parse(read('../package.json')).dependencies['@mifos/kasturi'],
 assert.equal(JSON.parse(read('../node_modules/@mifos/kasturi/package.json')).version, '0.2.0');
 assert.equal(JSON.parse(read('../node_modules/@astryxdesign/core/package.json')).version, '0.7.18');
 
-const importedCss = [...read('./main.tsx').matchAll(/^import ['"]([^'"]+\.css)['"];/gm)].map((match) => match[1]);
-assert.deepEqual(importedCss, [
+const upstreamCss = [
   '@astryxdesign/core/reset.css',
   '@astryxdesign/core/astryx.css',
   '@mifos/kasturi/theme.css',
   '@mifos/kasturi/fonts.css',
   '@mifos/kasturi/kasturi.css',
   '@mifos/kasturi/components.css',
-  './styles.css',
-], 'Load the pinned upstream styles in their documented order before Fabric theme overrides');
-assert.match(read('./index.html'), /data-astryx-theme="kasturi"/);
-
-const app = ts.createSourceFile('App.tsx', read('./App.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const imports = new Map();
-const mounted = new Set();
-
-function visit(node) {
-  if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-    const bindings = node.importClause?.namedBindings;
-    if (bindings && ts.isNamedImports(bindings)) {
-      for (const binding of bindings.elements) {
-        if (!binding.isTypeOnly) {
-          imports.set(binding.name.text, [node.moduleSpecifier.text, (binding.propertyName ?? binding.name).text]);
-        }
-      }
-    }
-  }
-  if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && ts.isIdentifier(node.tagName)) {
-    mounted.add(node.tagName.text);
-  }
-  ts.forEachChild(node, visit);
-}
-visit(app);
-
+];
 const required = [
   ['@mifos/kasturi', 'AppShell'],
   ['@mifos/kasturi', 'Section'],
@@ -55,11 +29,44 @@ const required = [
   ['@astryxdesign/core/TextInput', 'TextInput'],
   ['@astryxdesign/core/theme', 'Theme'],
 ];
-for (const [pkg, symbol] of required) {
-  assert.ok(
-    [...imports].some(([name, [from, original]]) => from === pkg && original === symbol && mounted.has(name)),
-    `The staff experience must render ${symbol} from ${pkg}`,
-  );
+
+function verifyEntrypoint({ channel, html, entry, overrides, appPath, components }) {
+  const importedCss = [...read(entry).matchAll(/^import ['"]([^'"]+\.css)['"];/gm)].map(match => match[1]);
+  assert.deepEqual(importedCss, [...upstreamCss, overrides], `${channel} loads the reviewed upstream styles before Fabric overrides`);
+  assert.match(read(html), /data-astryx-theme="kasturi"/);
+  const app = ts.createSourceFile(appPath, read(appPath), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const imports = new Map();
+  const mounted = new Set();
+
+  function visit(node) {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const bindings = node.importClause?.namedBindings;
+      if (bindings && ts.isNamedImports(bindings)) {
+        for (const binding of bindings.elements) {
+          if (!binding.isTypeOnly) {
+            imports.set(binding.name.text, [node.moduleSpecifier.text, (binding.propertyName ?? binding.name).text]);
+          }
+        }
+      }
+    }
+    if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && ts.isIdentifier(node.tagName)) {
+      mounted.add(node.tagName.text);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(app);
+
+  for (const [pkg, symbol] of components) {
+    assert.ok(
+      [...imports].some(([name, [from, original]]) => from === pkg && original === symbol && mounted.has(name)),
+      `The ${channel} experience must render ${symbol} from ${pkg}`,
+    );
+  }
 }
 
-console.log('Verified pinned Kasturi archive, installed versions, stylesheet order, and staff component composition.');
+verifyEntrypoint({ channel: 'staff', html: './index.html', entry: './main.tsx', overrides: './styles.css',
+  appPath: './App.tsx', components: required });
+verifyEntrypoint({ channel: 'customer', html: './customer.html', entry: './customer/main.tsx', overrides: './customer.css',
+  appPath: './customer/CustomerApp.tsx', components: [...required, ['@mifos/kasturi', 'PhoneShell']] });
+
+console.log('Verified pinned Kasturi archive, installed versions, stylesheet order, and staff and customer component composition.');
