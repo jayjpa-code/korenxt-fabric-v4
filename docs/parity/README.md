@@ -34,3 +34,19 @@ The native receipt route is spelled `reciept` in the reference and resolves the 
 Export an OpenAPI JSON snapshot from the exact qualified Fineract runtime using the authorized local source. Run `node scripts/report-native-api-coverage.mjs /path/to/fineract-openapi.json` to compare it with [the V4 native bindings](fineract-bindings.json). The report lists every method/path in the input and fails if a registered operation disappears. Pay attention to the action as well as the method and path. Deposit and withdrawal are different native commands on the same POST, and a passing path match proves neither command acceptance nor role access.
 
 Gate release claims per route, action, field, permission, role, and native readback. A generated inventory does not make a screen or action available. The staff build runs a vendor-integrity and Kasturi component check before TypeScript and Vite, including inside the standard Docker web build.
+
+## Seven-Studio programme register
+
+[Capability register](capability-register.csv) joins the initial cards and field identifiers to Studio, channel, actor, upstream authority, observed stage, build and remaining evidence. [Source lock](source-lock.json) identifies the current reference versions and qualification. [BRD anchors](brd-anchors.csv) link the ten cross-Studio scenarios to the first relevant cards. The [authority and deployment map](architecture.md) identifies the source of record and handoff for each channel.
+
+This is an initial coverage register. A source or representative acceptance card can resolve to several mandatory field, action, permission and configuration cases. The audited route corpus has 556 native declarations, including defaults, redirects, lazy mounts and aliases. The source kit indexes 330 official documentation pages, including 208 staff manual topics. Use these as discovery inventories until the applicable outcome set has been resolved for each role and bank.
+
+Stages describe the evidence attached to a row. `indexed` and `source_mapped` establish traceability. `preview` and `fixture_verified` establish isolated presentation or test behaviour. `connected_read` and `connected_verified` apply only to the named actor, case and artifact. `partial`, `blocked` and `gated` retain work still due. Full frontend acceptance requires all mandatory rows to have qualified evidence or an explicit approved scope disposition.
+
+Staff signatures, browser click logs, run configuration, exact image provenance and bank-specific test records stay in the protected owner evidence lane. The accepted owner release and the engineering PR have separate evidence. Changes to the installed native or channel configuration require a fresh role and field comparison.
+
+The [refreshed public repository census](upstream-census.csv) observed 282 repositories on the official GitHub API: 216 OpenMF, 17 legacy Mifos, and 49 adjacent Apache Fineract repositories. Use the mapped pins and dispositions as candidate evidence. Unmapped rows carry public maintenance and license metadata while awaiting a relevant approved capability.
+
+[Staff template declarations](staff-template-declarations.csv) indexes explicit control, model, action, permission, validation, tab and table column signals from the exact staff reference. Code-generated fields, inherited role conditions, dynamic runtime products/forms, route overrides, omitted signals, and repeated occurrences require individual disposition. This index establishes source traceability and no additional connected acceptance.
+
+Read [the first staff savings field map](staff-savings-fields.csv) and [verified isolated workflow notes](staff-savings-evidence.md). Dedicated source and runtime prerequisites are recorded for [FABPay](payment-hub-qualification.md) and [FABLend](apache-los-qualification.md).
