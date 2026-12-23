@@ -117,6 +117,24 @@ export function createNativeClient(baseUrl, tenant) {
     return (Array.isArray(clients) ? clients : clients.pageItems).map(clientView);
   }
 
+  async function general(clientId, actor) {
+    const client = await read('clients/' + clientId, actor);
+    return {
+      client: clientView(client),
+      general: {
+        externalId: optionalText(client.externalId),
+        activationDate: nativeDate(client.activationDate),
+        staffName: optionalText(client.staffName),
+        groups: Array.isArray(client.groups)
+          ? client.groups.map(group => optionalText(group?.name)).filter(Boolean)
+          : [],
+        clientType: optionalText(client.clientType?.name),
+        mobileNo: optionalText(client.mobileNo),
+        emailAddress: optionalText(client.emailAddress),
+      },
+    };
+  }
+
   async function clientAccounts(clientId, actor) {
     const [client, accounts] = await Promise.all([
       read('clients/' + clientId, actor),
@@ -197,7 +215,7 @@ export function createNativeClient(baseUrl, tenant) {
     return { resourceId, commandId };
   }
 
-  return { signIn, search, detail, account, savingsTransactionTemplate, savingsTransaction };
+  return { signIn, search, detail, general, account, savingsTransactionTemplate, savingsTransaction };
 }
 
 function accountPath(kind, id) {
@@ -215,6 +233,10 @@ function nativeDate(value) {
   if (typeof candidate !== 'string' || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(candidate)) return null;
   const date = new Date(`${candidate}T00:00:00Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === candidate ? candidate : null;
+}
+
+function optionalText(value) {
+  return typeof value === 'string' && value.trim() ? value : null;
 }
 
 function clientView(client) {

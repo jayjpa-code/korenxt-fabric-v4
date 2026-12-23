@@ -142,6 +142,10 @@ export async function createApp({
         const route = /^\/api\/clients\/([1-9]\d*)(?:\/(savings|loans)\/([1-9]\d*))?$/.exec(url.pathname);
         if (!route) throw new ApiError(404, 'The requested API route is unavailable.');
         const [, clientId, kind, accountId] = route;
+        if (!kind && url.searchParams.get('view') === 'general') {
+          if (mode !== 'connected') throw new ApiError(405, 'The General view requires a connected staff session.');
+          return sendJson(res, 200, await core.general(asId(clientId), signedIn));
+        }
         const result = kind
           ? await core.account(asId(clientId), kind, asId(accountId), signedIn)
           : await core.detail(asId(clientId), signedIn);
