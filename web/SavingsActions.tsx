@@ -192,7 +192,7 @@ function NativeSavingsForm({ accountPath, command, template, businessDate, accou
   </form>;
 }
 
-export function SavingsActions({ accountPath, account, actions, command, attempt, onAttempt, onConfirmed, onSelect, onClose, refreshAccount, refreshing }: {
+export function SavingsActions({ accountPath, account, actions, command, attempt, onAttempt, onConfirmed, onSelect, onClose, onViewTransaction, refreshAccount, refreshing }: {
   accountPath: string;
   account: Account;
   actions: readonly SavingsAction[];
@@ -202,6 +202,7 @@ export function SavingsActions({ accountPath, account, actions, command, attempt
   onConfirmed: () => void;
   onSelect: (action: SavingsAction) => void;
   onClose: () => void;
+  onViewTransaction: (id: number) => void;
   refreshAccount: () => void;
   refreshing: boolean;
 }) {
@@ -241,7 +242,9 @@ export function SavingsActions({ accountPath, account, actions, command, attempt
         endContent={checkAccount} />}
       {attempt?.stage === 'accepted' && (posted
         ? <Banner role="status" status="success" title={`${labels[attempt.command]} confirmed`}
-          description={`Native transaction ${nativeId} appears in the account activity.`} />
+          description={`Native transaction ${nativeId} appears in the account activity.`}
+          endContent={nativeId == null ? undefined : <Button label="View transaction" variant="secondary"
+            onClick={() => onViewTransaction(nativeId)} />} />
         : <Banner role="status" status={observed ? 'warning' : 'info'}
           title={observed ? 'Native posting requires reconciliation' : 'Awaiting native posting confirmation'}
           description={observed

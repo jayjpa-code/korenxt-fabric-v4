@@ -37,6 +37,7 @@ test('preview requires a session and resolves bank fixtures on the server', asyn
   assert.equal(session.profile.id, 'fabric-demo-b');
   assert.equal(Object.hasOwn(session.user, 'savingsActions'), false);
   assert.equal((await fetch(base + '/api/clients/1/savings/21/transactions/template?command=deposit', auth)).status, 405);
+  assert.equal((await fetch(base + '/api/clients/1/savings/21/transactions/10', auth)).status, 405);
   assert.equal((await fetch(base + '/api/clients/1/loans/9?view=general', auth)).status, 405);
   assert.equal((await fetch(base + '/api/clients/1/savings/21/transactions?command=deposit', { ...auth, method: 'POST' })).status, 405);
   const { clients } = await (await fetch(base + '/api/clients?q=Nico', auth)).json();
@@ -70,9 +71,16 @@ test('connected view uses the native actor and preserves exact amounts and denia
         clientType: { id: 4, name: 'Fixture type' }, mobileNo: '000-0000', emailAddress: 'fixture@example.invalid',
         nativeOnlyUnmappedField: 'omit',
       }),
-      '/v1/clients/1/accounts': '{"savingsAccounts":[{"id":7}],"loanAccounts":[{"id":9},{"id":10},{"id":11}]}',
+      '/v1/clients/1/accounts': '{"savingsAccounts":[{"id":7},{"id":9}],"loanAccounts":[{"id":9},{"id":10},{"id":11}]}',
       '/v1/savingsaccounts/7': '{"id":7,"savingsProductName":"Savings","currency":{"code":"PHP"},"summary":{"accountBalance":90071992547409.93}}',
-      '/v1/savingsaccounts/7?associations=transactions': '{"id":7,"currency":{"code":"PHP"},"summary":{"accountBalance":1.01},"transactions":[{"id":10,"date":[2026,12,2],"transactionType":{"value":"Deposit"},"amount":1.01}]}',
+      '/v1/savingsaccounts/7?associations=transactions': `{"id":7,"accountNo":"0007","currency":{"code":"PHP"},
+        "summary":{"accountBalance":1.01},"transactions":[
+          {"id":10,"date":[2026,12,2],"transactionType":{"value":"Deposit"},"currency":{"code":"PHP"},"amount":1.01},
+          {"id":11,"accountId":7,"date":[2026,12,2],"transactionType":{"value":"Withdrawal"},"reversed":true,
+            "currency":{"code":"PHP","displayLabel":"Philippine Peso"},"amount":90071992547409.93,"runningBalance":90071992547410.01,
+            "note":"Synthetic note","paymentDetailData":{"paymentType":{"name":"Cash"},"receiptNumber":"000044",
+            "internalFixtureField":"omit"}}
+        ]}`,
       '/v1/loans/10': `{"id":10,"loanProductName":"Loan","currency":{"code":"PHP","name":"Philippine Peso"},
         "status":{"value":"Active","active":true},"numberOfRepayments":6,"externalId":"FIXTURE-LOAN-10",
         "principal":90071992547409.93,"approvedPrincipal":90071992547409.93,"proposedPrincipal":90071992547409.93,
@@ -83,7 +91,10 @@ test('connected view uses the native actor and preserves exact amounts and denia
         "status":{"value":"Submitted and pending approval","pendingApproval":true},"proposedPrincipal":18000.000000,
         "approvedPrincipal":18000.000000,"principal":18000.000000,"timeline":{}}`,
     };
-    if (path === '/v1/loans/9' || path === '/v1/clients/2') return res.writeHead(403).end();
+    if (path === '/v1/loans/9' || path === '/v1/clients/2'
+      || path === '/v1/savingsaccounts/9' || path === '/v1/savingsaccounts/9?associations=transactions') {
+      return res.writeHead(403).end();
+    }
     if (!replies[path]) return res.writeHead(404).end();
     res.end(replies[path]);
   });
@@ -95,6 +106,7 @@ test('connected view uses the native actor and preserves exact amounts and denia
   assert.equal(session.user.role, 'Customer Service Officer');
   assert.equal(Object.hasOwn(session.user, 'authorization'), false);
   assert.deepEqual(session.user.savingsActions, []);
+  assert.equal(session.user.savingsWritesEnabled, false);
   const detail = await (await fetch(base + '/api/clients/1', auth)).json();
   assert.equal(detail.savings[0].balance, '90071992547409.93');
   assert.equal(Object.hasOwn(detail, 'general'), false);
@@ -135,6 +147,22 @@ test('connected view uses the native actor and preserves exact amounts and denia
   assert.equal(calls.includes('/v1/savingsaccounts/8'), false);
   const { account } = await (await fetch(base + '/api/clients/1/savings/7', auth)).json();
   assert.deepEqual(account.transactions, [{ id: 10, date: '2026-12-02', type: 'Deposit', amount: '1.01' }]);
+  const transactionView = (client, savings, transaction) =>
+    `${base}/api/clients/${client}/savings/${savings}/transactions/${transaction}`;
+  assert.equal((await fetch(transactionView(1, 7, 11))).status, 401);
+  assert.equal((await fetch(transactionView(1, 9, 11), auth)).status, 403);
+  assert.equal((await fetch(transactionView(1, 8, 11), auth)).status, 404);
+  assert.equal((await fetch(transactionView(1, 7, 42), auth)).status, 404);
+  assert.equal((await fetch(transactionView(1, 7, 11) + '?associations=all', auth)).status, 400);
+  const transaction = await (await fetch(transactionView(1, 7, 11), auth)).json();
+  assert.deepEqual(transaction, {
+    id: 11, accountNo: '0007', transactionType: 'Withdrawal', date: '2026-12-02', currency: 'PHP',
+    currencyLabel: 'Philippine Peso', amount: '90071992547409.93', runningBalance: '90071992547410.01',
+    reversed: true, reversal: false, note: 'Synthetic note',
+    paymentDetails: { paymentType: 'Cash', accountNumber: null, checkNumber: null, routingCode: null,
+      receiptNumber: '000044', bankNumber: null },
+  });
+  assert.ok(!calls.some(path => path.startsWith('/v1/savingsaccounts/7/transactions/')));
 });
 
 test('savings commands use native grants, linked scope and durable idempotency', async t => {

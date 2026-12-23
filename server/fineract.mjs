@@ -16,6 +16,7 @@ const nativeErrors = {
 };
 
 const MONEY_FIELDS = new Set(['accountBalance', 'totalOutstanding', 'amount']);
+const SAVINGS_TRANSACTION_DECIMALS = new Set([...MONEY_FIELDS, 'runningBalance']);
 const SAVINGS_GENERAL_DECIMALS = new Set([
   ...MONEY_FIELDS, 'availableBalance', 'nominalAnnualInterestRate', 'totalDeposits', 'totalInterestEarned',
   'totalWithdrawals', 'totalWithdrawalFees', 'totalAnnualFees', 'totalInterestPosted', 'interestNotPosted',
@@ -194,6 +195,49 @@ export function createNativeClient(baseUrl, tenant) {
     return { account: accountView(nativeAccount, kind), kind };
   }
 
+  async function savingsTransactionDetails(clientId, accountId, transactionId, actor) {
+    const path = await linkedAccountPath(clientId, 'savings', accountId, actor);
+    const account = await request(path + '?associations=transactions', {
+      authorization: actor.authorization, decimalFields: SAVINGS_TRANSACTION_DECIMALS,
+    });
+    if (account?.id !== accountId || !Array.isArray(account.transactions)) {
+      throw new ApiError(502, 'Fineract returned incomplete savings activity.');
+    }
+    const transaction = account.transactions.find(entry => entry?.id === transactionId);
+    if (!transaction) throw new ApiError(404, 'This transaction is unavailable for the selected account.');
+    const currency = transaction.currency?.code;
+    const date = nativeDate(transaction.date);
+    const type = optionalText(transaction.transactionType?.value);
+    if ((transaction.accountId != null && transaction.accountId !== accountId)
+      || !/^[A-Z]{3}$/.test(currency ?? '') || !date || !type
+      || typeof transaction.amount !== 'string' || !/^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(transaction.amount)) {
+      throw new ApiError(502, 'Fineract returned incomplete savings transaction details.');
+    }
+
+    const payment = transaction.paymentDetailData;
+    return {
+      id: transaction.id,
+      accountNo: account.accountNo,
+      transactionType: type,
+      date,
+      currency,
+      currencyLabel: optionalText(transaction.currency.displayLabel) ?? currency,
+      amount: transaction.amount,
+      runningBalance: optionalText(transaction.runningBalance),
+      reversed: transaction.reversed === true,
+      reversal: transaction.isReversal === true,
+      note: optionalText(transaction.note),
+      paymentDetails: payment ? {
+        paymentType: optionalText(payment.paymentType?.name),
+        accountNumber: optionalText(payment.accountNumber),
+        checkNumber: optionalText(payment.checkNumber),
+        routingCode: optionalText(payment.routingCode),
+        receiptNumber: optionalText(payment.receiptNumber),
+        bankNumber: optionalText(payment.bankNumber),
+      } : null,
+    };
+  }
+
   async function savingsGeneral(clientId, accountId, actor) {
     const path = await linkedAccountPath(clientId, 'savings', accountId, actor);
     const account = await request(path, {
@@ -263,7 +307,10 @@ export function createNativeClient(baseUrl, tenant) {
     return { actorId: current.nativeUserId, body, dispatch, authorizeReplay: () => read(path, current) };
   }
 
-  return { signIn, search, detail, general, account, savingsGeneral, loanGeneral, savingsTransactionTemplate, prepareSavingsTransaction };
+  return {
+    signIn, search, detail, general, account, savingsGeneral, loanGeneral,
+    savingsTransactionDetails, savingsTransactionTemplate, prepareSavingsTransaction,
+  };
 }
 
 function accountPath(kind, id) {
