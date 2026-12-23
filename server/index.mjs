@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { ApiError, createNativeClient, isSavingsAction } from './fineract.mjs';
 import { createPreviewClient } from './preview.mjs';
 import { profiles } from './profiles.mjs';
+import { openSavingsIntents } from './savings-intents.mjs';
 import { parseSavingsIdempotencyKey, parseSavingsTransaction } from './savings.mjs';
 
 const COOKIE = 'fabric_staff';
@@ -29,6 +30,8 @@ export async function createApp({
   logoPath,
   build = '0.1.0',
   coreClient,
+  savingsIntentPath,
+  savingsIntentKey,
   dist = new URL('../dist/', import.meta.url),
 } = {}) {
   if (!['preview', 'connected'].includes(mode) || !Object.hasOwn(profiles, bank)) {
@@ -40,6 +43,9 @@ export async function createApp({
     ? createNativeClient(baseUrl, tenant)
     : createPreviewClient(profile));
   const sessions = new Map();
+  const savingsIntents = mode === 'connected' && (savingsIntentPath || savingsIntentKey)
+    ? openSavingsIntents(savingsIntentPath ?? '', savingsIntentKey)
+    : null;
 
   function session(actor) {
     const user = actor ? {
@@ -130,7 +136,19 @@ export async function createApp({
           }
           const key = parseSavingsIdempotencyKey(req.headers['idempotency-key']);
           const transaction = parseSavingsTransaction(await readJson(req, 'savings transaction'));
-          return sendJson(res, 200, await core.savingsTransaction(client, account, command, transaction, key, signedIn));
+          if (!savingsIntents) throw new ApiError(503, 'Durable savings intent storage is not configured.');
+          const prepared = await core.prepareSavingsTransaction(client, account, command, transaction, key, signedIn);
+          const outcome = await savingsIntents.submit({
+            bank: profile.id,
+            tenant,
+            actorId: prepared.actorId,
+            clientId: client,
+            accountId: account,
+            command,
+            body: prepared.body,
+            idempotencyKey: key,
+          }, prepared.dispatch, prepared.authorizeReplay);
+          return sendJson(res, 200, outcome);
         }
         if (req.method !== 'GET') throw new ApiError(405, 'This review supports read-only banking access.');
         if (url.pathname === '/api/clients') {
@@ -175,6 +193,7 @@ export async function createApp({
       return sendJson(res, 500, { message: 'The review service could not complete your request.' });
     }
   });
+  if (savingsIntents) server.once('close', () => savingsIntents.close());
   server.requestTimeout = 15_000;
   return server;
 }
@@ -224,7 +243,7 @@ function sendJson(res, status, data) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { APP_MODE, APP_HOST, APP_PORT, BANK_PROFILE, FINERACT_BASE_URL, FINERACT_TENANT_ID,
-    V4_BRAND_LOGO_PATH, V4_BUILD } = process.env;
+    V4_BRAND_LOGO_PATH, V4_BUILD, V4_SAVINGS_INTENT_DB, V4_SAVINGS_INTENT_KEY } = process.env;
   const server = await createApp({
     mode: APP_MODE,
     bank: BANK_PROFILE,
@@ -232,6 +251,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     tenant: FINERACT_TENANT_ID,
     logoPath: V4_BRAND_LOGO_PATH,
     build: V4_BUILD,
+    savingsIntentPath: V4_SAVINGS_INTENT_DB,
+    savingsIntentKey: V4_SAVINGS_INTENT_KEY,
   });
   const host = APP_HOST || '127.0.0.1';
   const port = Number(APP_PORT || 3000);
