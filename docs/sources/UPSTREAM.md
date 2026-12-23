@@ -1,0 +1,20 @@
+# Upstream sources and qualification
+
+## Runtime and design pins
+
+The [source lock](SOURCE_LOCK.json) distinguishes pins in the published V4 source, upstream references and evaluation candidates. The [repository catalogue](UPSTREAM_REPOSITORY_CATALOG.csv) is the starting census of 216 OpenMF, 17 legacy Mifos and 49 adjacent Apache repositories. It records public metadata and intake disposition, including archived entries. Review the code, contract, test and license evidence before adopting a repository for a V4 capability.
+
+| Role | Authority |
+| --- | --- |
+| Native core | Apache Fineract 1.16.1 and the exact image specified in [Compose](../../compose.yaml). The [core source](https://github.com/apache/fineract/tree/c643dab306fe29798951591ce825fd5e5272923e) is pinned. Verify served runtime identity for each connected test. |
+| Staff native comparison | [Official Mifos X User Manual](https://docs.mifos.org/mifosx/user-manual) and [pinned native staff release](https://github.com/openMF/web-app/releases/tag/v1.0.0-fineract1.14). Verify 1.16.1 contracts against V4's target, with a separate reference stack when a 1.14 comparison is needed. |
+| Customer and field | Pinned [Mifos Mobile](https://github.com/openMF/mifos-mobile/tree/a4c2f23b49208d7a5726c1175a4e7ba632811e65) and [Field Officer](https://github.com/openMF/mifos-x-field-officer-app/tree/6c96c08c7908be50707c448f150d17ced52ce0c5) source for channel and role mapping. |
+| UI | [Kasturi package provenance](../../web/vendor/README.md), including source, vendored artifact and integrity. See the [design blueprint](../design/KASTURI_AND_TENANTS.md). |
+
+## Evaluation references
+
+- **FABPay.** Use the [Mifos catalogue and Payment Hub repository map](https://github.com/openMF/ph-ee-start-here) and [Payment Hub documentation](https://payments.mifos.org/). The pinned v2 core is a shared library and BOM. Treat legacy and v2 as separate deployment families until a coordinated set of engine, images, connectors, BPMN, eventing, operations BFF and scheme simulation has been proven. Pin effective tenant configuration, image/digest/architecture, and contract evidence after qualification. Use the [Operations UI](https://github.com/openMF/paymenthub-ee-operationsui-react/tree/34a4b0f4246090b71468022d6f2d0f7e993d46cc) to discover fields and actions and the [MifosX AMS source](https://github.com/openMF/paymenthub-ee-connector-ams-mifosx/tree/9b3c4434fc3caec97032ea64af32dd5203a9ab0c) to check actual worker paths. Gazelle's reviewed Fineract 1.14.0 reference does not qualify the V4 target. Use [BSP payment scheme material](https://www.bsp.gov.ph/Regulations/Issuances/2022/CL-2022-055.pdf) for scheme context. External acceptance is specific to the bank, approved partner and scheme.
+- **FABLend.** The pinned [Apache LOS implementation](https://github.com/apache/fineract-loan-origination/tree/d459a93d4079936663dfa44075cc41d017e2c651) is an upstream proof of concept. The [integration](https://github.com/apache/fineract-loan-origination/blob/d459a93d4079936663dfa44075cc41d017e2c651/docs/architecture/integration.adoc) and [disbursement](https://github.com/apache/fineract-loan-origination/blob/d459a93d4079936663dfa44075cc41d017e2c651/docs/workflows/disbursement.adoc) documents support a separate sandbox. Test with the mock off for native evidence. Qualify loan officer and branch manager defaults with configured role stages, separate customer ownership, durable reference recovery, and native disbursement readback.
+- **Related candidates.** Mifos Pay and Save are channel references, Mifos Workflow is a FAB FLOW candidate, and the reporting plugin plus configured native reports need separate receipt/report qualification. Use the catalogue and [source lock](SOURCE_LOCK.json) to assign owners and dispositions for these and newly discovered capabilities.
+
+For any new pin record URL, revision, release or image identity, license, role, maintenance posture, tested version/architecture and evidence. A public repository match is discovery. Give each relevant asset a disposition and a mapped Studio before changing runtime scope.
