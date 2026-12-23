@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "review_date": "2026-12-23",
+  "purpose": "Git source records and configured pins. Evaluation candidates have no runtime approval.",
+  "sources": [
+    {
+      "key": "core",
+      "repository": "apache/fineract",
+      "commit": "c643dab306fe29798951591ce825fd5e5272923e",
+      "version": "1.16.1",
+      "status": "configured_in_v4",
+      "url": "https://github.com/apache/fineract/tree/c643dab306fe29798951591ce825fd5e5272923e",
+      "configured_image": "apache/fineract:1.16.1@sha256:697eb36d4ff4f5b7c3b86766c03303cb4ebd1bf35611e3a390297f3af84bac60"
+    },
+    {
+      "key": "mifos_suite",
+      "repository": "openMF/mifos-x",
+      "commit": "3695d60b2c6d4f9e7f4c06d6e373236ec17a6a6c",
+      "version": null,
+      "status": "source_reference",
+      "url": "https://github.com/openMF/mifos-x/tree/3695d60b2c6d4f9e7f4c06d6e373236ec17a6a6c"
+    },
+    {
+      "key": "native_staff",
+      "repository": "openMF/web-app",
+      "commit": "eba51e08eac1bd415dd62ac5e556b87c38cd0bef",
+      "version": "v1.0.0-fineract1.14",
+      "status": "source_reference",
+      "url": "https://github.com/openMF/web-app/tree/eba51e08eac1bd415dd62ac5e556b87c38cd0bef"
+    },
+    {
+      "key": "kasturi",
+      "repository": "openMF/mifos-x-design-system",
+      "commit": "8801c3de7290431e65c09d626a6ef0c4e9186825",
+      "version": "0.2.0 package source",
+      "status": "configured_in_v4",
+      "url": "https://github.com/openMF/mifos-x-design-system/tree/8801c3de7290431e65c09d626a6ef0c4e9186825",
+      "package_sha256": "3d288e19efc3a9e4981db9ce31aec0b6f3072b93a6c2f94cccb3608803d154de",
+      "astryx_version": "0.7.18"
+    },
+    {
+      "key": "los",
+      "repository": "apache/fineract-loan-origination",
+      "commit": "d459a93d4079936663dfa44075cc41d017e2c651",
+      "version": null,
+      "status": "evaluation_candidate",
+      "url": "https://github.com/apache/fineract-loan-origination/tree/d459a93d4079936663dfa44075cc41d017e2c651"
+    },
+    {
+      "key": "consumer_facing",
+      "repository": "apache/fineract-consumer-facing",
+      "commit": "3afe0a5fea535ddd1122b95d016b22ffd9b7b1a6",
+      "version": null,
+      "status": "evaluation_candidate",
+      "url": "https://github.com/apache/fineract-consumer-facing/tree/3afe0a5fea535ddd1122b95d016b22ffd9b7b1a6"
+    },
+    {
+      "key": "backoffice_reference",
+      "repository": "apache/fineract-backoffice-ui",
+      "commit": "88f81c7ab141f1924ed43c10f87c67cc2686f04f",
+      "version": null,
+      "status": "source_reference",
+      "url": "https://github.com/apache/fineract-backoffice-ui/tree/88f81c7ab141f1924ed43c10f87c67cc2686f04f"
+    },
+    {
+      "key": "workflow",
+      "repository": "openMF/mifos-workflow",
+      "commit": "3da2108b614fb6f5f39906247b775031673366e3",
+      "version": null,
+      "status": "evaluation_candidate",
+      "url": "https://github.com/openMF/mifos-workflow/tree/3da2108b614fb6f5f39906247b775031673366e3"
+    },
+    {
+      "key": "analytics",
+      "repository": "apache/fineract-business-intelligence",
+      "commit": "a624b6ef832cfe992528771d0bae2cbb59fe673d",
+      "version": null,
+      "status": "source_reference",
+      "url": "https://github.com/apache/fineract-business-intelligence/tree/a624b6ef832cfe992528771d0bae2cbb59fe673d"
+    },
+    {
+      "key": "wip_react_reference",
+      "repository": "openMF/mifos-x-web-app-react",
+      "commit": "674ce545689ee6a860b6b78b375abd1b906cda5f",
+      "version": null,
+      "status": "source_reference",
+      "url": "https://github.com/openMF/mifos-x-web-app-react/tree/674ce545689ee6a860b6b78b375abd1b906cda5f"
+    },
+    {
+      "key": "mifos_platform",
+      "repository": "openMF/mifosx-platform",
+      "commit": "9e2d576bd045d62d20e3ff5e91c42ee304b5da86",
+      "version": null,
+      "status": "source_reference",
+      "url": "https://github.com/openMF/mifosx-platform/tree/9e2d576bd045d62d20e3ff5e91c42ee304b5da86"
+    },
+    {
+      "key": "mifos_mobile",
+      "repository": "openMF/mifos-mobile",
+      "commit": "a4c2f23b49208d7a5726c1175a4e7ba632811e65",
+      "status": "source_reference",
+      "url": "https://github.com/openMF/mifos-mobile/tree/a4c2f23b49208d7a5726c1175a4e7ba632811e65"
+    },
+    {
+      "key": "field_officer_beta",
+      "repository": "openMF/mifos-x-field-officer-app",
+      "commit": "7b0a5209040540fe9e055cb502c29f10594df169",
+      "status": "source_reference",
+      "url": "https://github.com/openMF/mifos-x-field-officer-app/tree/7b0a5209040540fe9e055cb502c29f10594df169"
+    },
+    {
+      "key": "field_officer_permission_reference",
+      "repository": "openMF/mifos-x-field-officer-app",
+      "commit": "6c96c08c7908be50707c448f150d17ced52ce0c5",
+      "status": "source_reference",
+      "url": "https://github.com/openMF/mifos-x-field-officer-app/tree/6c96c08c7908be50707c448f150d17ced52ce0c5"
+    },
+    {
+      "key": "paymenthub_core",
+      "repository": "openMF/paymenthub-ee-core",
+      "commit": "69dc99938114885f94652655e2fbc13705241109",
+      "status": "evaluation_candidate",
+      "url": "https://github.com/openMF/paymenthub-ee-core/tree/69dc99938114885f94652655e2fbc13705241109",
+      "version": "2.0.0-SNAPSHOT"
+    },
+    {
+      "key": "paymenthub_channel",
+      "repository": "openMF/paymenthub-ee-connector-channel",
+      "commit": "e5dcbc76e37cb5598a8ae04f233d00cdca628eff",
+      "status": "evaluation_candidate",
+      "url": "https://github.com/openMF/paymenthub-ee-connector-channel/tree/e5dcbc76e37cb5598a8ae04f233d00cdca628eff"
+    },
+    {
+      "key": "paymenthub_ams",
+      "repository": "openMF/paymenthub-ee-connector-ams-mifosx",
+      "commit": "9b3c4434fc3caec97032ea64af32dd5203a9ab0c",
+      "status": "evaluation_candidate",
+      "url": "https://github.com/openMF/paymenthub-ee-connector-ams-mifosx/tree/9b3c4434fc3caec97032ea64af32dd5203a9ab0c"
+    },
+    {
+      "key": "paymenthub_bff",
+      "repository": "openMF/paymenthub-ee-bff",
+      "commit": "04ae20fa1e7d9b8fee49ad674542a7761fa40267",
+      "status": "evaluation_candidate",
+      "url": "https://github.com/openMF/paymenthub-ee-bff/tree/04ae20fa1e7d9b8fee49ad674542a7761fa40267"
+    },
+    {
+      "key": "paymenthub_data",
+      "repository": "openMF/paymenthub-ee-data-pipeline",
+      "commit": "c5c3fa0784a0eb1d37be0b1de9c2f61a05076cf2",
+      "status": "evaluation_candidate",
+      "url": "https://github.com/openMF/paymenthub-ee-data-pipeline/tree/c5c3fa0784a0eb1d37be0b1de9c2f61a05076cf2"
+    },
+    {
+      "key": "paymenthub_e2e",
+      "repository": "openMF/paymenthub-ee-e2e-tests",
+      "commit": "50300ee5ff1160844c21f8df37aeb662b16c7929",
+      "status": "evaluation_candidate",
+      "url": "https://github.com/openMF/paymenthub-ee-e2e-tests/tree/50300ee5ff1160844c21f8df37aeb662b16c7929"
+    },
+    {
+      "key": "paymenthub_operations_ui",
+      "repository": "openMF/paymenthub-ee-operationsui-react",
+      "commit": "34a4b0f4246090b71468022d6f2d0f7e993d46cc",
+      "status": "evaluation_candidate",
+      "url": "https://github.com/openMF/paymenthub-ee-operationsui-react/tree/34a4b0f4246090b71468022d6f2d0f7e993d46cc"
+    },
+    {
+      "key": "gazelle",
+      "repository": "openMF/mifos-gazelle",
+      "commit": "700ce2b6e0e0585b2b739e812e1d8279e6daf381",
+      "status": "source_reference",
+      "url": "https://github.com/openMF/mifos-gazelle/tree/700ce2b6e0e0585b2b739e812e1d8279e6daf381"
+    }
+  ]
+}

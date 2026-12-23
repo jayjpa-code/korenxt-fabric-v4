@@ -47,3 +47,7 @@ V4 uses the pinned Kasturi design framework throughout the staff journey. The wo
 - Apache Fineract 1.16.1 runs from the official image pinned in Compose. Source revision [c643dab](https://github.com/apache/fineract/commit/c643dab306fe29798951591ce825fd5e5272923e).
 - Kasturi 0.2.0 comes from the pinned [upstream repository and build](web/vendor/README.md).
 - Original Fabric source uses the [Apache License 2.0](LICENSE).
+
+## Execution framework
+
+Start with [Fabric V4 project context](FABRIC_CONTEXT.md) for Studio scope, architecture, design rules, work assignments, native parity and release evidence.
