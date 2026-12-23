@@ -8,7 +8,7 @@ function LoanSummary({ summary, currency }: { summary: NonNullable<LoanGeneralRe
     return {
       key,
       header,
-      type: 'money',
+      // Typed LedgerTable cells bypass render and expect a JavaScript number.
       render: value => <GeneralFieldValue field={{ label: header, value: value as string | null, format: 'money' }}
         currency={currency} />,
     };
@@ -24,7 +24,8 @@ function LoanSummary({ summary, currency }: { summary: NonNullable<LoanGeneralRe
     amountColumn('overdue', 'Over Due'),
   ];
   return <Section title="Loan Summary" padding={0}>
-    <LedgerTable caption="Loan Summary" columns={columns} rows={summary.rows.map(row => ({ id: row.label, ...row }))}
+    <LedgerTable className="fabric-loan-summary" caption="Loan Summary" columns={columns}
+      rows={summary.rows.map(row => ({ id: row.label, ...row }))}
       isSelectable={false} />
   </Section>;
 }

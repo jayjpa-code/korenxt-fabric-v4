@@ -38,6 +38,11 @@
 
 /* Custom LedgerTable renderers preserve decimal strings until formatting. */
 .fabric-money-ledger :is(th, td):last-child:not([colspan]) { text-align: end; }
+.fabric-loan-summary :is(th, td)[data-type='text'] ~ [data-type='text'] {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 
 /* The pinned AppShell supplies presentation-only actions for its showcase.
    Fabric exposes the wired actions for the current review in the page header. */
