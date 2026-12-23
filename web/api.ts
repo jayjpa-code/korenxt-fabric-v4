@@ -16,6 +16,7 @@ export interface StaffUser {
   name: string;
   role: string;
   savingsActions?: SavingsAction[];
+  savingsWritesEnabled?: boolean;
 }
 
 export interface Session {
@@ -39,6 +40,28 @@ export interface Transaction {
   date: string;
   type: string;
   amount: string | number | null;
+}
+
+export interface SavingsTransactionRecord {
+  id: number;
+  accountNo: string;
+  transactionType: string;
+  date: string;
+  currency: string;
+  currencyLabel: string;
+  amount: string;
+  runningBalance: string | null;
+  reversed: boolean;
+  reversal: boolean;
+  note: string | null;
+  paymentDetails: {
+    paymentType: string | null;
+    accountNumber: string | null;
+    checkNumber: string | null;
+    routingCode: string | null;
+    receiptNumber: string | null;
+    bankNumber: string | null;
+  } | null;
 }
 
 export interface Account {

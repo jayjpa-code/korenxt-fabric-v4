@@ -51,7 +51,10 @@ export async function createApp({
     const user = actor ? {
       name: actor.name,
       role: actor.role,
-      ...(mode === 'connected' && { savingsActions: actor.savingsActions ?? [] }),
+      ...(mode === 'connected' && {
+        savingsActions: actor.savingsActions ?? [],
+        savingsWritesEnabled: Boolean(savingsIntents),
+      }),
     } : null;
     return { mode, profile, build, user };
   }
@@ -151,6 +154,15 @@ export async function createApp({
           return sendJson(res, 200, outcome);
         }
         if (req.method !== 'GET') throw new ApiError(405, 'This review supports read-only banking access.');
+        const savingsTransaction = /^\/api\/clients\/([1-9]\d*)\/savings\/([1-9]\d*)\/transactions\/([1-9]\d*)$/.exec(url.pathname);
+        if (savingsTransaction) {
+          if (mode !== 'connected') throw new ApiError(405, 'Transaction details require a connected staff session.');
+          if (url.search) throw new ApiError(400, 'Transaction details do not accept query parameters.');
+          const [, clientId, accountId, transactionId] = savingsTransaction;
+          return sendJson(res, 200, await core.savingsTransactionDetails(
+            asId(clientId), asId(accountId), asId(transactionId), signedIn,
+          ));
+        }
         if (url.pathname === '/api/clients') {
           const query = (url.searchParams.get('q') ?? '').trim();
           if (query.length > 100) throw new ApiError(400, 'Enter at most 100 characters.');
