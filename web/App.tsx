@@ -14,11 +14,12 @@ import { AppShell, Button, KasturiPortals, KpiTile, LedgerTable, Money, Section,
 import type { LedgerColumn, LedgerRow, StatusChipProps } from '@mifos/kasturi';
 import { kasturiTheme } from '@mifos/kasturi/theme';
 import { request, RequestError } from './api';
-import type { Account, AccountKind, AccountRecord, BankProfile, Client, ClientProfileRecord, ClientRecord, SavingsAction, SavingsGeneralRecord, Session } from './api';
+import type { Account, AccountKind, AccountRecord, BankProfile, Client, ClientProfileRecord, ClientRecord, LoanGeneralRecord, SavingsAction, SavingsGeneralRecord, Session } from './api';
 import { ClientGeneral } from './ClientGeneral';
 import { SavingsActions } from './SavingsActions';
 import type { SavingsAttempt } from './SavingsActions';
 import { SavingsGeneral } from './SavingsGeneral';
+import { LoanGeneral } from './LoanGeneral';
 
 type Navigate = (path: string, replace?: boolean) => void;
 type StaffSession = Session & { user: NonNullable<Session['user']> };
@@ -354,15 +355,18 @@ function Workspace({ session, url, navigate, onSignedOut }: {
   }
   const savingsRoute = /^\/clients\/([1-9]\d*)\/(savings)\/([1-9]\d*)\/actions\/(deposit|withdrawal)\/?$/.exec(url.pathname);
   const savingsGeneralRoute = /^\/clients\/([1-9]\d*)\/(savings)\/([1-9]\d*)\/general\/?$/.exec(url.pathname);
+  const loanGeneralRoute = /^\/clients\/([1-9]\d*)\/(loans)\/([1-9]\d*)\/general\/?$/.exec(url.pathname);
+  const accountGeneralRoute = savingsGeneralRoute ?? loanGeneralRoute;
   const generalRoute = /^\/clients\/([1-9]\d*)\/general\/?$/.exec(url.pathname);
-  const route = savingsRoute ?? savingsGeneralRoute ?? generalRoute ?? /^\/clients\/([1-9]\d*)(?:\/(savings|loans)\/([1-9]\d*))?\/?$/.exec(url.pathname);
+  const route = savingsRoute ?? accountGeneralRoute ?? generalRoute ?? /^\/clients\/([1-9]\d*)(?:\/(savings|loans)\/([1-9]\d*))?\/?$/.exec(url.pathname);
   const directory = /^\/(?:clients\/?)?$/.test(url.pathname);
   const kind = route?.[2] as AccountKind | undefined;
   const clientRequest = useRead<ClientRecord>(route && !kind && !generalRoute ? `/clients/${route[1]}` : null);
   const profileRequest = useRead<ClientProfileRecord>(generalRoute ? `/clients/${generalRoute[1]}?view=general` : null);
   const accountPath = route && kind ? `/clients/${route[1]}/${kind}/${route[3]}` : null;
-  const accountRequest = useRead<AccountRecord>(savingsGeneralRoute ? null : accountPath);
+  const accountRequest = useRead<AccountRecord>(accountGeneralRoute ? null : accountPath);
   const savingsGeneralRequest = useRead<SavingsGeneralRecord>(savingsGeneralRoute ? `${accountPath}?view=general` : null);
+  const loanGeneralRequest = useRead<LoanGeneralRecord>(loanGeneralRoute ? `${accountPath}?view=general` : null);
   const savingsActions = nativeSavingsActions.filter((action) => session.user.savingsActions?.includes(action));
   const command = savingsRoute?.[4] as SavingsAction | undefined;
   const lockKey = accountPath && kind === 'savings' ? savingsLockKey(session.profile.id, accountPath) : null;
@@ -371,7 +375,8 @@ function Workspace({ session, url, navigate, onSignedOut }: {
   const clientIdentity = client?.client ?? profile?.client;
   const account = accountRequest.result?.data?.account;
   const savingsGeneral = savingsGeneralRequest.result?.data;
-  const accountIdentity = account ?? savingsGeneral;
+  const loanGeneral = loanGeneralRequest.result?.data;
+  const accountIdentity = account ?? savingsGeneral ?? loanGeneral;
   const accountType = kind === 'savings' ? 'Savings account' : 'Loan account';
   const actionTitle = command === 'deposit' ? 'Deposit Money To Saving Account' : 'Withdraw Money From Saving Account';
   const title = command ? actionTitle : accountIdentity?.productName ?? clientIdentity?.displayName ?? (directory ? 'Client directory' : kind ? accountType : route ? 'Client 360' : 'Page unavailable');
@@ -380,14 +385,15 @@ function Workspace({ session, url, navigate, onSignedOut }: {
   if (route) crumbs.push('Client 360');
   if (generalRoute) crumbs.push('General');
   if (kind) crumbs.push(accountType);
-  if (savingsGeneralRoute) crumbs.push('General');
+  if (accountGeneralRoute) crumbs.push('General');
   if (command) crumbs.push(actionTitle);
   const meta = savingsGeneral?.holder ? [accountType, `Client Name: ${savingsGeneral.holder}`, savingsGeneral.holderAccountNo, savingsGeneral.currency].filter((value): value is string => Boolean(value))
     : accountIdentity ? [accountType, accountIdentity.currency ?? session.profile.currency]
     : clientIdentity ? [clientIdentity.officeName] : [session.profile.name];
-  const current = savingsGeneralRoute ? savingsGeneralRequest : kind ? accountRequest : generalRoute ? profileRequest : clientRequest;
+  const current = loanGeneralRoute ? loanGeneralRequest : savingsGeneralRoute ? savingsGeneralRequest
+    : kind ? accountRequest : generalRoute ? profileRequest : clientRequest;
   const preview = session.mode === 'preview';
-  const showSavingsTabs = !preview && kind === 'savings' && !command;
+  const showAccountTabs = !preview && Boolean(kind) && !command;
   const deniedAction = Boolean(command && (preview || !savingsActions.includes(command)));
   return <AppShell
     portal="clients" nav="clients" portals={portals}
@@ -396,10 +402,10 @@ function Workspace({ session, url, navigate, onSignedOut }: {
     environment={`${preview ? 'Preview' : 'Synthetic · Connected'} · Powered by KoreNXT`}
     version={session.build?.slice(0, 12)}
     crumbs={crumbs} title={title} titleId={accountIdentity?.accountNo ?? clientIdentity?.accountNo}
-    tabs={showSavingsTabs ? ['Savings account', 'General'] : !preview && route && !kind ? ['Client 360', 'General'] : undefined}
-    tab={generalRoute || savingsGeneralRoute ? 1 : 0}
+    tabs={showAccountTabs ? [accountType, 'General'] : !preview && route && !kind ? ['Client 360', 'General'] : undefined}
+    tab={generalRoute || accountGeneralRoute ? 1 : 0}
     onTabChange={(index) => {
-      if (showSavingsTabs && accountPath) navigate(`${accountPath}${index === 1 ? '/general' : ''}`);
+      if (showAccountTabs && accountPath) navigate(`${accountPath}${index === 1 ? '/general' : ''}`);
       else if (route) navigate(`/clients/${route[1]}${index === 1 ? '/general' : ''}`);
     }}
     status={status ? statusProps(status) : undefined} meta={meta}
@@ -417,6 +423,7 @@ function Workspace({ session, url, navigate, onSignedOut }: {
     {client && clientRequest.result?.readAt && <ClientDetails record={client} navigate={navigate} readAt={clientRequest.result.readAt} />}
     {profile && profileRequest.result?.readAt && <ClientGeneral record={profile} readAt={profileRequest.result.readAt} />}
     {savingsGeneral && <SavingsGeneral key={accountPath} record={savingsGeneral} />}
+    {loanGeneral && <LoanGeneral key={accountPath} record={loanGeneral} />}
     {deniedAction && <Banner status="warning" role="alert" title="Savings action unavailable"
       description="This action requires a connected staff role with the native permission." />}
     {!preview && !deniedAction && kind === 'savings' && accountPath && lockKey && account && savingsActions.length > 0 && <SavingsActions

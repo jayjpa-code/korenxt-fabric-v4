@@ -1,4 +1,5 @@
 import { savingsGeneralView } from './savings-general.mjs';
+import { loanGeneralDecimals, loanGeneralView } from './loan-general.mjs';
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -204,6 +205,15 @@ export function createNativeClient(baseUrl, tenant) {
     return savingsGeneralView(account, nativeDate);
   }
 
+  async function loanGeneral(clientId, accountId, actor) {
+    const path = await linkedAccountPath(clientId, 'loans', accountId, actor);
+    const loan = await request(path, { authorization: actor.authorization, decimalFields: loanGeneralDecimals });
+    if (loan?.id !== accountId || !loan.status?.value || !loan.currency?.code) {
+      throw new ApiError(502, 'Fineract returned incomplete loan account details.');
+    }
+    return loanGeneralView(loan, nativeDate);
+  }
+
   async function savingsTransactionTemplate(clientId, accountId, actor) {
     const path = await linkedAccountPath(clientId, 'savings', accountId, actor);
     const template = await read(`${path}/transactions/template`, actor);
@@ -253,7 +263,7 @@ export function createNativeClient(baseUrl, tenant) {
     return { actorId: current.nativeUserId, body, dispatch, authorizeReplay: () => read(path, current) };
   }
 
-  return { signIn, search, detail, general, account, savingsGeneral, savingsTransactionTemplate, prepareSavingsTransaction };
+  return { signIn, search, detail, general, account, savingsGeneral, loanGeneral, savingsTransactionTemplate, prepareSavingsTransaction };
 }
 
 function accountPath(kind, id) {
