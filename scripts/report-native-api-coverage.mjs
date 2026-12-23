@@ -13,7 +13,9 @@ if ((typeof spec.openapi !== 'string' && spec.swagger !== '2.0') || !spec.paths 
 }
 
 const verbs = new Set(['get', 'put', 'post', 'delete', 'patch', 'head', 'options', 'trace']);
-const normalize = (path) => path.replace(/^.*\/api\/v1(?=\/)/, '').replace(/\{[^}]+\}/g, '{}');
+const normalize = (path) => path
+  .replace(/^(?:\/fineract-provider\/api|\/api)?\/v1(?=\/)/, '')
+  .replace(/\{[^}/]+\}/g, '{}');
 const key = (method, path) => method.toUpperCase() + ' ' + normalize(path);
 const byOperation = new Map();
 for (const binding of register.bindings) {
@@ -41,12 +43,20 @@ for (const [path, item] of Object.entries(spec.paths)) {
 
 const matched = operations.filter((operation) => operation.v4Bindings.length > 0).length;
 const stale = [...byOperation.keys()].filter((id) => !native.has(id));
+const mappedBindings = register.bindings.filter((binding) => native.has(key(binding.method, binding.nativePath)));
 
 console.log(JSON.stringify({
   sourceCommit: register.sourceCommit,
   openApiVersion: spec.info?.version ?? null,
-  interpretation: 'Operations are native method/path pairs. Matches identify scoped bindings and do not certify feature, command, field, actor or release parity.',
-  totals: { nativeOperations: operations.length, mappedOperations: matched, unmappedOperations: operations.length - matched },
+  interpretation: 'Operations are native method/path pairs. Each approved command retains its own binding. A path match does not certify command, field, actor, or release parity.',
+  totals: {
+    nativeOperations: operations.length,
+    mappedOperations: matched,
+    unmappedOperations: operations.length - matched,
+    registeredBindings: register.bindings.length,
+    mappedBindings: mappedBindings.length,
+    mappedCommandBindings: mappedBindings.filter((binding) => binding.command).length,
+  },
   registeredOperationsMissingFromSnapshot: stale,
   operations,
 }, null, 2));
