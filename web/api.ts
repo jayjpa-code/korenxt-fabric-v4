@@ -76,7 +76,7 @@ export interface AccountRecord {
   kind: AccountKind;
 }
 
-export interface SavingsGeneralField {
+export interface AccountGeneralField {
   label: string;
   value: string | number | null;
   format: 'text' | 'identifier' | 'date' | 'money' | 'rate' | 'decimal' | 'integer';
@@ -89,10 +89,32 @@ export interface SavingsGeneralRecord {
   holder?: string;
   holderAccountNo?: string;
   currency: string;
-  overview: SavingsGeneralField[] | null;
-  details: SavingsGeneralField[];
-  performance: SavingsGeneralField[] | null;
-  summary: SavingsGeneralField[];
+  overview: AccountGeneralField[] | null;
+  details: AccountGeneralField[];
+  performance: AccountGeneralField[] | null;
+  summary: AccountGeneralField[];
+}
+
+type LoanSummaryRow = {
+  label: string;
+  original: string | null;
+  paid: string | null;
+  waived: string | null;
+  writtenOff: string | null;
+  outstanding: string | null;
+  overdue: string | null;
+  adjustments?: string;
+};
+
+export interface LoanGeneralRecord {
+  accountNo: string;
+  productName: string;
+  status: string;
+  currency: string;
+  performance: AccountGeneralField[] | null;
+  summary: { showCreditAdjustments: boolean; rows: LoanSummaryRow[] } | null;
+  details: AccountGeneralField[];
+  purpose: AccountGeneralField[] | null;
 }
 
 export class RequestError extends Error {

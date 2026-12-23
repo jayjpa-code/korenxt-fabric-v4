@@ -38,6 +38,11 @@
 
 /* Custom LedgerTable renderers preserve decimal strings until formatting. */
 .fabric-money-ledger :is(th, td):last-child:not([colspan]) { text-align: end; }
+.fabric-loan-summary :is(th, td)[data-type='text'] ~ [data-type='text'] {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 
 /* The pinned AppShell supplies presentation-only actions for its showcase.
    Fabric exposes the wired actions for the current review in the page header. */
@@ -76,11 +81,11 @@
   overflow-wrap: anywhere;
 }
 
-.fabric-savings-general .fabric-client-fields > div {
+:is(.fabric-savings-general, .fabric-account-general) .fabric-client-fields > div {
   padding-inline: var(--spacing-3);
 }
 
-.fabric-savings-general dd[data-format='money'] {
+:is(.fabric-savings-general, .fabric-account-general) dd[data-format='money'] {
   text-align: end;
   white-space: nowrap;
   overflow-x: auto;
@@ -88,7 +93,7 @@
 }
 
 @media (max-width: 420px) {
-  .fabric-savings-general .fabric-client-fields > div:has(dd[data-format='money']) {
+  :is(.fabric-savings-general, .fabric-account-general) .fabric-client-fields > div:has(dd[data-format='money']) {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--spacing-1);
   }
