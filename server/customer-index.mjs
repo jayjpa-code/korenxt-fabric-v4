@@ -4,6 +4,10 @@ import { extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { profiles } from './profiles.mjs';
 
+const customerReviews = new Map([
+  ['fabon-a.localhost:47008', { bank: 'bank-a', bffOrigin: 'http://fabon-bff:8080' }],
+  ['fabon-b.localhost:47018', { bank: 'bank-b', bffOrigin: 'http://fabon-b-bff:8080' }],
+]);
 const auth = '/api/v1/authentication/';
 const authPaths = new Map([
   [`${auth}login`, ['email', 'password']],
@@ -113,15 +117,15 @@ export async function createCustomerApp({
   logoPath,
   build = '0.1.0',
   dist = new URL('../dist/', import.meta.url),
+  fetchBff = fetch,
 } = {}) {
   const publicOrigin = parseOrigin(origin);
-  if (!/^fabon-a\.localhost$/.test(publicOrigin.hostname)) {
-    throw new Error('The qualified Bank A customer review requires the separate fabon-a.localhost hostname.');
-  }
-  const privateOrigin = parseOrigin(bffOrigin);
-  if (privateOrigin.origin === publicOrigin.origin) throw new Error('Configure a separate, private customer upstream.');
+  const review = customerReviews.get(publicOrigin.host);
+  if (!review) throw new Error('Use an approved customer review host and port.');
+  if (bffOrigin !== review.bffOrigin) throw new Error('Use the private customer BFF assigned to this review host.');
+  const privateOrigin = new URL(review.bffOrigin);
   const logo = logoPath && await readFile(logoPath);
-  const profile = { ...profiles['bank-a'], logoAvailable: Boolean(logo) };
+  const profile = { ...profiles[review.bank], logoAvailable: Boolean(logo) };
 
   async function requestBff(req, res, path) {
     const keys = authPaths.get(path);
@@ -143,7 +147,7 @@ export async function createCustomerApp({
     const body = isAuth ? await readAuthBody(req, keys) : undefined;
     if (body) headers['Content-Type'] = 'application/json';
 
-    const upstream = await fetch(new URL(path, privateOrigin), {
+    const upstream = await fetchBff(new URL(path, privateOrigin), {
       method: req.method,
       headers,
       body,
