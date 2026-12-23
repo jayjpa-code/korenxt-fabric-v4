@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
 import { FormLayout } from '@astryxdesign/core/FormLayout';
@@ -7,8 +7,9 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
-import { LedgerTable, Section } from '@mifos/kasturi';
+import { Button, LedgerTable, Section } from '@mifos/kasturi';
 import type { LedgerColumn, LedgerRow } from '@mifos/kasturi';
+import { request, RequestError } from './api';
 
 const bsp = 'https://www.bsp.gov.ph';
 const morb = `${bsp}/Regulations/MORB/202606_MORB/Part%2001`;
@@ -140,6 +141,116 @@ function reportChecklist(profile: string, referenceDate: string): LedgerRow[] {
   ];
 }
 
+type FinanceCatalogue = {
+  reports: { key: string; name: string; description: string; period: 'range' | 'as-of' | 'none' }[];
+};
+
+type NativeEvidence = {
+  reportId: number;
+  name: string;
+  office: { id: number; name: string };
+  readAt: string;
+  currency: string | null;
+  parameters: { from?: string; to?: string };
+  columns: string[];
+  rows: (string | null)[][];
+};
+
+type SourceState<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'error'; message: string };
+
+const evidenceSources = [
+  { key: 'balance-sheet', label: 'Balance Sheet' },
+  { key: 'trial-balance', label: 'Trial Balance' },
+] as const;
+
+function sourceReadError(error: unknown, unavailable: string) {
+  if (error instanceof RequestError) {
+    if (error.status === 401) return 'Sign in again to read native reporting evidence.';
+    if (error.status === 403) return 'Your role does not have permission to read this native source.';
+    if (error.status === 404) return unavailable;
+    if (error.status === 409) return 'The installed native report definition could not be qualified for this read.';
+  }
+  return 'The connection to the native reporting source failed.';
+}
+
+function ReportEvidence({ referenceDate, source }: { referenceDate: string; source: typeof evidenceSources[number] }) {
+  const [read, setRead] = useState<SourceState<NativeEvidence>>();
+  const pending = useRef<AbortController | null>(null);
+
+  useEffect(() => () => pending.current?.abort(), []);
+
+  async function load() {
+    if (!referenceDate || pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setRead({ state: 'loading' });
+    try {
+      const query = new URLSearchParams({ to: referenceDate });
+      const result = await request<NativeEvidence>(`/finance/reports/${source.key}?${query}`, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (result?.parameters?.to !== referenceDate || !Array.isArray(result.rows)) {
+        setRead({ state: 'error', message: 'The native response did not confirm the requested reference date and rows.' });
+        return;
+      }
+      setRead({ state: 'ready', value: result });
+    } catch (error) {
+      if (!controller.signal.aborted) setRead({ state: 'error', message: sourceReadError(error, `The native ${source.label} is no longer available for this request.`) });
+    } finally {
+      if (pending.current === controller) pending.current = null;
+    }
+  }
+
+  const result = read?.state === 'ready' ? read.value : undefined;
+
+  return <VStack gap={3} hAlign="start">
+    <Button label={`Read native ${source.label}`} busyLabel={`Reading ${source.label}…`} variant="secondary" onClick={load}
+      isLoading={read?.state === 'loading'} isDisabled={!referenceDate} disabledReason="Enter a valid month-end reference date." />
+    {referenceDate && !read && <Text type="supporting" color="secondary" role="status">
+      No native source has been read for {referenceDate}. Read the report to verify its scope.
+    </Text>}
+    {read?.state === 'error' && <Banner status="error" role="alert" title="Native evidence unavailable" description={read.message} />}
+    {result && <VStack gap={2} width="100%" role="status">
+      <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'max-content minmax(0, 1fr)', gap: 'var(--spacing-2) var(--spacing-4)' }}>
+        <dt><Text weight="semibold">Source report</Text></dt><dd style={{ margin: 0 }}><Text>{result.name}</Text></dd>
+        <dt><Text weight="semibold">Report ID</Text></dt><dd style={{ margin: 0 }}><Text>{result.reportId}</Text></dd>
+        <dt><Text weight="semibold">Reference date</Text></dt><dd style={{ margin: 0 }}><Text>{referenceDate}</Text></dd>
+        <dt><Text weight="semibold">Office</Text></dt><dd style={{ margin: 0 }}><Text>{result.office.name} ({result.office.id})</Text></dd>
+        <dt><Text weight="semibold">Currency</Text></dt><dd style={{ margin: 0 }}><Text>{result.currency ?? 'Unverified. The native report did not supply a currency.'}</Text></dd>
+        <dt><Text weight="semibold">Read at</Text></dt><dd style={{ margin: 0, overflowWrap: 'anywhere' }}><Text><time dateTime={result.readAt}>{result.readAt}</time></Text></dd>
+        <dt><Text weight="semibold">Rows received</Text></dt><dd style={{ margin: 0 }}><Text>{result.rows.length}</Text></dd>
+      </dl>
+      {result.rows.length === 0 && <Text type="supporting">The native report returned no rows for this scope. Account balances remain unverified.</Text>}
+    </VStack>}
+  </VStack>;
+}
+
+function ConnectedEvidence({ referenceDate }: { referenceDate: string }) {
+  const [catalogue, setCatalogue] = useState<SourceState<FinanceCatalogue>>({ state: 'loading' });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    request<FinanceCatalogue>('/finance/reports', { signal: controller.signal }).then(
+      (value) => { if (!controller.signal.aborted) setCatalogue({ state: 'ready', value }); },
+      (error: unknown) => {
+        if (!controller.signal.aborted) setCatalogue({ state: 'error', message: sourceReadError(error, 'The native report catalogue is unavailable.') });
+      },
+    );
+    return () => controller.abort();
+  }, []);
+
+  const reports = catalogue.state === 'ready' ? catalogue.value?.reports : undefined;
+  const sourceReport = Array.isArray(reports) ? evidenceSources.find((candidate) => reports.some(
+    (report) => report.key === candidate.key && report.period === 'as-of',
+  )) : undefined;
+  return <Section title="Native source evidence"
+    description="Check the scope of an available native accounting report for internal preparation. BSP filings and approvals remain unavailable here.">
+    {catalogue.state === 'loading' && <Text type="supporting" role="status">Checking the native report catalogue…</Text>}
+    {catalogue.state === 'error' && <Banner status="error" role="alert" title="Native evidence unavailable" description={catalogue.message} />}
+    {catalogue.state === 'ready' && !sourceReport && <Text type="supporting">An as-of Balance Sheet or Trial Balance is unavailable for this session.</Text>}
+    {sourceReport && <ReportEvidence key={`${sourceReport.key}:${referenceDate}`} referenceDate={referenceDate} source={sourceReport} />}
+  </Section>;
+}
+
 export function BspReporting({ preview }: { preview: boolean }) {
   const [selectedProfile, setSelectedProfile] = useState('standalone');
   const [dateInput, setDateInput] = useState('');
@@ -155,7 +266,7 @@ export function BspReporting({ preview }: { preview: boolean }) {
   return <VStack gap={4} width="100%">
     <Banner status="info" title={preview ? 'Synthetic review' : 'Public reporting guidance'}
       description={preview ? 'Evaluate a fictional bank profile and reporting period. Bank evidence and BSP filing are unavailable in this review.'
-        : 'The bank’s regulatory authority, reporting profile and filing permissions are unverified. This workspace displays public guidance only.'} />
+        : 'The bank’s regulatory authority, reporting profile and filing permissions are unverified. Use authorized native source metadata for internal preparation where available.'} />
     <Section title="Reporting context">
       <VStack gap={3}>
         <FormLayout defaultOptionality="required">
@@ -168,6 +279,7 @@ export function BspReporting({ preview }: { preview: boolean }) {
         <div role="status"><Text type="supporting">{guidance}</Text></div>
       </VStack>
     </Section>
+    {!preview && <ConnectedEvidence referenceDate={frpReferenceDate} />}
     <Section title="Report checklist" description="Evidence requirements for Finance and Compliance to verify against the bank’s current reporting profile." padding={0}>
       <div role="region" aria-label="Philippines regulatory reporting checklist">
         <LedgerTable columns={columns} rows={rows} isSelectable={false} />

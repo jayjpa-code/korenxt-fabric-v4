@@ -5,6 +5,7 @@ import { extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ApiError, createNativeClient } from './fineract.mjs';
 import { createPreviewClient } from './preview.mjs';
+import { reportCsv } from './finance.mjs';
 import { profiles } from './profiles.mjs';
 
 const COOKIE = 'fabric_staff';
@@ -103,6 +104,24 @@ export async function createApp({
       if (url.pathname.startsWith('/api/')) {
         if (!signedIn) throw new ApiError(401, 'Sign in to continue.');
         if (req.method !== 'GET') throw new ApiError(405, 'This review supports read-only banking access.');
+        if (url.pathname.startsWith('/api/finance/')) {
+          if (!core.finance) throw new ApiError(404, 'Connected Finance is unavailable in this environment.');
+          const financeRoute = /^\/api\/finance\/(journal|accounts|reports)$/.exec(url.pathname);
+          if (financeRoute) {
+            return sendJson(res, 200, await core.finance[financeRoute[1]](url.searchParams, signedIn));
+          }
+          const reportRoute = /^\/api\/finance\/reports\/([a-z-]+)$/.exec(url.pathname);
+          if (!reportRoute) throw new ApiError(404, 'The requested Finance route is unavailable.');
+          const result = await core.finance.runReport(reportRoute[1], url.searchParams, signedIn);
+          const { format, fileName, ...report } = result;
+          if (format === 'csv') {
+            return res.writeHead(200, {
+              'Content-Type': 'text/csv; charset=utf-8',
+              'Content-Disposition': `attachment; filename="${fileName}"`,
+            }).end(reportCsv(report));
+          }
+          return sendJson(res, 200, report);
+        }
         if (url.pathname === '/api/clients') {
           const query = (url.searchParams.get('q') ?? '').trim();
           if (query.length > 100) throw new ApiError(400, 'Enter at most 100 characters.');

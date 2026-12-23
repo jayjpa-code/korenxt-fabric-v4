@@ -1,13 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
 import { FormLayout } from '@astryxdesign/core/FormLayout';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Link } from '@astryxdesign/core/Link';
 import { Selector } from '@astryxdesign/core/Selector';
+import { Spinner } from '@astryxdesign/core/Spinner';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
-import { Button, Section } from '@mifos/kasturi';
+import { Button, LedgerTable, Section } from '@mifos/kasturi';
+import { request, RequestError } from './api';
 
 const reportsManual = 'https://docs.mifos.org/mifosx/user-manual/for-all-users/reports';
 const reportFields = `${reportsManual}/standard-reports-field-descriptions`;
@@ -110,7 +113,7 @@ const references: ReportReference[] = [
   },
 ];
 
-export function NativeReports({ preview }: { preview: boolean }) {
+function ReferenceReports() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState(allCategories);
   const searchWords = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -119,10 +122,9 @@ export function NativeReports({ preview }: { preview: boolean }) {
     return (category === allCategories || report.category === category) && searchWords.every((word) => searchText.includes(word));
   });
 
-  return <VStack gap={4} className="fabric-report-catalogue">
-    <Section title="Native report reference" count={`${matches.length} of ${references.length}`}>
+  return <Section title="Native report reference" count={`${matches.length} of ${references.length}`}>
       <VStack gap={4}>
-        <Banner status="info" title={preview ? 'Reference preview' : 'Installed report availability unverified'}
+        <Banner status="info" title="Reference preview"
           description="Browse documented Mifos reports. Bank availability depends on the installed definition, permitted office and role, and a compatible report provider." />
         <FormLayout direction="horizontal" defaultOptionality="optional" className="fabric-report-filters">
           <TextInput type="search" label="Search reports" placeholder="Report name or parameter" value={query} onChange={setQuery} hasClear />
@@ -150,11 +152,177 @@ export function NativeReports({ preview }: { preview: boolean }) {
           <Button variant="secondary" label="Clear filters" onClick={() => { setQuery(''); setCategory(allCategories); }} />
         </VStack>}
       </VStack>
-    </Section>
+    </Section>;
+}
+
+type InstalledReport = {
+  key: string;
+  name: string;
+  description: string;
+  period: 'range' | 'as-of' | 'none';
+};
+
+type ReportResult = {
+  name: string;
+  office: { id: number; name: string };
+  readAt: string;
+  currency: string | null;
+  parameters: { from?: string; to?: string };
+  columns: string[];
+  rows: (string | null)[][];
+};
+
+type Catalogue = { status: 'loading' } | { status: 'loaded'; reports: InstalledReport[] } | { status: 'failed'; error: unknown };
+type Run = { status: 'idle' } | { status: 'running' } | { status: 'failed'; error: unknown }
+  | { status: 'complete'; result: ReportResult; exportPath: string };
+
+function validDate(value: string) {
+  if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function ReportFailure({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const status = error instanceof RequestError ? error.status : undefined;
+  const title = status === 403 ? 'Report access denied' : status === 401 ? 'Sign-in required' : 'Report unavailable';
+  return <Banner role="alert" status="error" title={title}
+    description={error instanceof RequestError ? error.message : 'Check the connection and try again.'}
+    endContent={onRetry && status !== 401 && status !== 403 ? <Button variant="secondary" label="Retry" onClick={onRetry} /> : undefined} />;
+}
+
+function ReportResults({ result, exportPath }: { result: ReportResult; exportPath: string }) {
+  const columns = result.columns.map((header, index) => ({ key: `column-${index}`, header }));
+  const rows = result.rows.map((values, index) => ({
+    id: String(index + 1), ...Object.fromEntries(columns.map(({ key }, column) => [key, values[column] ?? null])),
+  }));
+  const { from, to } = result.parameters;
+  const period = from && to ? `${from} to ${to}` : to ? `As of ${to}` : undefined;
+
+  return <Section title={result.name} asOf={result.readAt} count={result.rows.length}>
+    <VStack gap={3}>
+      <HStack gap={3} wrap="wrap" vAlign="center">
+        <Text type="supporting">{[result.office.name, result.currency, period].filter(Boolean).join(' · ')}</Text>
+        <Link href={exportPath} download>Download CSV</Link>
+      </HStack>
+      <LedgerTable caption={result.name} columns={columns} rows={rows} layout="table" isSelectable={false}
+        empty={{ title: 'No rows returned', body: 'The native report returned no records for this selection.' }} />
+    </VStack>
+  </Section>;
+}
+
+function RunReport({ report }: { report: InstalledReport }) {
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [showDateErrors, setShowDateErrors] = useState(false);
+  const [run, setRun] = useState<Run>({ status: 'idle' });
+  const active = useRef<AbortController>(null);
+  const range = report.period === 'range';
+  const needsEnd = report.period !== 'none';
+  const fromDate = from.trim();
+  const toDate = to.trim();
+  const fromError = range && !validDate(fromDate) ? 'Enter a valid start date in YYYY-MM-DD format.' : undefined;
+  const toError = needsEnd && !validDate(toDate) ? 'Enter a valid date in YYYY-MM-DD format.'
+    : range && !fromError && fromDate > toDate ? 'The end date must be on or after the start date.' : undefined;
+
+  useEffect(() => () => active.current?.abort(), []);
+
+  function changeDate(setDate: (value: string) => void, value: string) {
+    active.current?.abort();
+    active.current = null;
+    setDate(value);
+    setRun({ status: 'idle' });
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (active.current) return;
+    setShowDateErrors(true);
+    if (fromError || toError) return;
+
+    const controller = new AbortController();
+    active.current = controller;
+    setRun({ status: 'running' });
+    const query = new URLSearchParams();
+    if (range) query.set('from', fromDate);
+    if (needsEnd) query.set('to', toDate);
+    const path = `/finance/reports/${encodeURIComponent(report.key)}`;
+    const reportPath = query.size ? `${path}?${query}` : path;
+    query.set('format', 'csv');
+    try {
+      const result = await request<ReportResult>(reportPath, { signal: controller.signal });
+      if (!controller.signal.aborted) setRun({ status: 'complete', result, exportPath: `/api${path}?${query}` });
+    } catch (error) {
+      if (!controller.signal.aborted) setRun({ status: 'failed', error });
+    } finally {
+      if (active.current === controller) active.current = null;
+    }
+  }
+
+  return <VStack gap={4}>
+    {report.description && <Text type="supporting">{report.description}</Text>}
+    <form onSubmit={submit} noValidate aria-busy={run.status === 'running'}>
+      <VStack gap={3} hAlign="start">
+        {needsEnd && <FormLayout direction="horizontal" defaultOptionality="required" className="fabric-report-filters">
+          {range && <TextInput label="From date" placeholder="YYYY-MM-DD" value={from}
+            onChange={(value) => changeDate(setFrom, value)}
+            status={showDateErrors && fromError ? { type: 'error', message: fromError } : undefined} />}
+          <TextInput label={range ? 'To date' : 'As-of date'} placeholder="YYYY-MM-DD" value={to}
+            onChange={(value) => changeDate(setTo, value)}
+            status={showDateErrors && toError ? { type: 'error', message: toError } : undefined} />
+        </FormLayout>}
+        <Button type="submit" label="Run report" isLoading={run.status === 'running'} busyLabel="Running report…" />
+      </VStack>
+    </form>
+    {run.status === 'failed' && <ReportFailure error={run.error} />}
+    {run.status === 'complete' && <ReportResults result={run.result} exportPath={run.exportPath} />}
+  </VStack>;
+}
+
+function ReportSelection({ reports }: { reports: InstalledReport[] }) {
+  const [selected, setSelected] = useState(reports[0].key);
+  const report = reports.find(({ key }) => key === selected) ?? reports[0];
+  return <VStack gap={4}>
+    <Selector label="Report" options={reports.map(({ key, name }) => ({ value: key, label: name }))}
+      value={report.key} onChange={setSelected} hasSearch={reports.length > 5} width="min(100%, 26rem)" />
+    <RunReport key={report.key} report={report} />
+  </VStack>;
+}
+
+function ConnectedReports() {
+  const [catalogue, setCatalogue] = useState<Catalogue>({ status: 'loading' });
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    request<{ reports: InstalledReport[] }>('/finance/reports', { signal: controller.signal }).then(
+      ({ reports }) => { if (!controller.signal.aborted) setCatalogue({ status: 'loaded', reports }); },
+      (error: unknown) => { if (!controller.signal.aborted) setCatalogue({ status: 'failed', error }); },
+    );
+    return () => controller.abort();
+  }, [revision]);
+
+  function retry() {
+    setCatalogue({ status: 'loading' });
+    setRevision((value) => value + 1);
+  }
+
+  return <Section title="Installed reports" description="Reports available to your role and bank through the native reporting service.">
+    {catalogue.status === 'loading' && <HStack role="status" gap={2} vAlign="center">
+      <Spinner size="sm" aria-label="" /><Text>Loading installed reports</Text>
+    </HStack>}
+    {catalogue.status === 'failed' && <ReportFailure error={catalogue.error} onRetry={retry} />}
+    {catalogue.status === 'loaded' && (catalogue.reports.length > 0
+      ? <ReportSelection reports={catalogue.reports} />
+      : <Text role="status">No qualified reports are available for your role.</Text>)}
+  </Section>;
+}
+
+export function NativeReports({ preview }: { preview: boolean }) {
+  return <VStack gap={4} className="fabric-report-catalogue">
+    {preview ? <ReferenceReports /> : <ConnectedReports />}
     <Section title="Manage Reports">
       <VStack gap={2}>
         <Text>Report administration uses the native Mifos workflow. Authorized administrators manage definitions, parameters and user reports there. Native core reports have restricted editing and are protected from deletion.</Text>
-        <Text type="supporting">This reference has no report runner, export or administration actions.</Text>
         <Link href={manageReports}>Manage Reports documentation</Link>
       </VStack>
     </Section>

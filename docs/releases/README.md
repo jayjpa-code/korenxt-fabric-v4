@@ -24,3 +24,4 @@ Use the [review build template](REVIEW_BUILD_TEMPLATE.md) for each candidate and
 ## Review candidates
 
 - [FABCore Finance review 01](FABCORE_FINANCE_REVIEW_01.md) covers Kasturi navigation, sample accounting, the native report reference catalogue and BSP preparation. Keep connected journal, report execution and filing evidence open.
+- [FABCore connected Finance review 02](FABCORE_FINANCE_CONNECTED_02.md) adds scoped native journal, chart, selected Mifos report reads, CSV, and BSP evidence preparation. Owner validation on an installed native bank remains open.
