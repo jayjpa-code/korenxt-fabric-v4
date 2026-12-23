@@ -38,6 +38,10 @@ APP_MODE=preview APP_PORT=47001 pnpm start
 
 Preview mode is labelled in the UI and uses sample records. It provides a fixture experience without Fineract. Connected mode uses native Fineract authentication and enforces access through the actor's own credentials. The backend keeps those credentials in an expiring, in-memory session and returns only public session metadata.
 
+## Staff UI
+
+V4 uses the pinned Kasturi design framework throughout the staff journey. The workspace uses Kasturi AppShell and the upstream Portal Workspace, Client 360, Savings Account and Loan Account patterns. Use Kasturi's financial components for balances, statuses and ledgers, and Astryx primitives from the same framework for forms. Apply each bank's brand colors through the Kasturi theme tokens and keep the framework's typography, spacing, responsive layouts, and financial semantics.
+
 ## Provenance
 
 - Apache Fineract 1.16.1 runs from the official image pinned in Compose. Source revision [c643dab](https://github.com/apache/fineract/commit/c643dab306fe29798951591ce825fd5e5272923e).
