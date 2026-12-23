@@ -20,3 +20,7 @@ Verified against public GitHub on 23 December 2026. This is a repository and CI 
 4. Supply the stable owner URL and role-specific test cards. Continue the next wave on isolated infrastructure during owner testing. Merge, tag or promote only after the applicable checks and review. Record the deployment and rollback reference. Keep public evidence sanitized and publish summaries separately from restricted material.
 
 Use the [review build template](REVIEW_BUILD_TEMPLATE.md) for each candidate and update affected [parity entries](../parity/STUDIO_REGISTER.md).
+
+## Review candidates
+
+- [FABCore Finance review 01](FABCORE_FINANCE_REVIEW_01.md) covers Kasturi navigation, sample accounting, the native report reference catalogue and BSP preparation. Keep connected journal, report execution and filing evidence open.

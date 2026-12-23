@@ -14,6 +14,9 @@ import { AppShell, Button, KasturiPortals, KpiTile, LedgerTable, Money, Section,
 import type { LedgerColumn, LedgerRow, StatusChipProps } from '@mifos/kasturi';
 import { kasturiTheme } from '@mifos/kasturi/theme';
 import { request, RequestError } from './api';
+import { BspReporting } from './BspReporting';
+import { Finance } from './Finance';
+import { NativeReports } from './NativeReports';
 import type { Account, AccountKind, AccountRecord, BankProfile, Client, ClientRecord, Session } from './api';
 
 type Navigate = (path: string, replace?: boolean) => void;
@@ -21,7 +24,17 @@ type StaffSession = Session & { user: NonNullable<Session['user']> };
 type Load<T> = { data: T; readAt: string; error?: never } | { data?: never; readAt?: never; error: Error };
 
 const clientPortal = KasturiPortals.find(({ id }) => id === 'clients')!;
-const portals = [{ ...clientPortal, nav: [['Find', [['clients', 'All clients']]]] as typeof clientPortal.nav }];
+const accountingPortal = KasturiPortals.find(({ id }) => id === 'accounting')!;
+const financePages = [
+  { id: 'finance', title: 'Finance', path: '/finance', Page: Finance },
+  { id: 'reports', title: 'Native reports', path: '/finance/reports', Page: NativeReports },
+  { id: 'bsp', title: 'BSP reporting', path: '/finance/bsp', Page: BspReporting },
+];
+const portals: typeof KasturiPortals = [
+  { ...clientPortal, nav: [['Find', [['clients', 'All clients']]]] },
+  { ...accountingPortal, label: 'Finance', desc: 'Journals, accounts and reporting',
+    nav: [['Finance workspace', financePages.map(({ id, title }) => [id, title])]] },
+];
 
 function useRead<T>(path: string | null) {
   const [revision, setRevision] = useState(0);
@@ -184,7 +197,7 @@ function SignIn({ session, logoReady, onSignedIn }: { session: Session; logoRead
           <Heading level={2} accessibilityLevel={1}>{session.profile.name}</Heading>
         </HStack>
         <Section title={preview ? 'Staff workspace preview' : 'Staff sign-in'}
-          description={preview ? 'Explore Client 360 with synthetic sample records.' : 'Sign in with your assigned staff account.'}>
+          description={preview ? 'Explore Client 360, Finance and Reports with synthetic sample records.' : 'Sign in with your assigned staff account.'}>
           <form onSubmit={submit}>
             <VStack gap={4}>
               {!preview && <FormLayout defaultOptionality="required">
@@ -318,28 +331,34 @@ function Workspace({ session, url, navigate, onSignedOut }: {
   }
   const route = /^\/clients\/([1-9]\d*)(?:\/(savings|loans)\/([1-9]\d*))?\/?$/.exec(url.pathname);
   const directory = /^\/(?:clients\/?)?$/.test(url.pathname);
+  const page = financePages.find(({ path }) => path === url.pathname.replace(/\/$/, ''));
   const kind = route?.[2] as AccountKind | undefined;
   const clientRequest = useRead<ClientRecord>(route && !kind ? `/clients/${route[1]}` : null);
   const accountRequest = useRead<AccountRecord>(route && kind ? `/clients/${route[1]}/${kind}/${route[3]}` : null);
   const client = clientRequest.result?.data;
   const account = accountRequest.result?.data?.account;
   const accountType = kind === 'savings' ? 'Savings account' : 'Loan account';
-  const title = account?.productName ?? client?.client.displayName ?? (directory ? 'Client directory' : kind ? accountType : route ? 'Client 360' : 'Page unavailable');
+  const title = page?.title ?? account?.productName ?? client?.client.displayName ?? (directory ? 'Client directory' : kind ? accountType : route ? 'Client 360' : 'Page unavailable');
   const status = account?.status ?? client?.client.status;
   const crumbs = ['FABCore', 'Clients', 'All clients'];
   if (route) crumbs.push('Client 360');
   if (kind) crumbs.push(accountType);
+  const financeCrumbs = ['FABCore', 'Finance'];
+  if (page && page.id !== 'finance') financeCrumbs.push(page.title);
   const meta = account ? [accountType, account.currency ?? session.profile.currency]
     : client ? [client.client.officeName] : [session.profile.name];
   const current = kind ? accountRequest : clientRequest;
   const preview = session.mode === 'preview';
   return <AppShell
-    portal="clients" nav="clients" portals={portals}
-    onNavigate={() => navigate('/clients')}
+    portal={page ? 'accounting' : 'clients'} nav={page?.id ?? 'clients'} portals={portals}
+    onNavigate={(_, nav) => {
+      const destination = nav === 'clients' ? '/clients' : financePages.find(({ id }) => id === nav)?.path;
+      if (destination) navigate(destination);
+    }}
     institution={{ name: session.profile.name }} user={session.user}
     environment={`${preview ? 'Preview' : 'Synthetic · Connected'} · Powered by KoreNXT`}
     version={session.build?.slice(0, 12)}
-    crumbs={crumbs} title={title} titleId={account?.accountNo ?? client?.client.accountNo}
+    crumbs={page ? financeCrumbs : crumbs} title={title} titleId={account?.accountNo ?? client?.client.accountNo}
     status={status ? statusProps(status) : undefined} meta={meta}
     actions={<>
       {route && <Button label={kind ? 'Client 360' : 'Client directory'} variant="ghost" icon={<Icon icon="kasturi:arrow-left" />} onClick={() => navigate(kind ? `/clients/${route[1]}` : '/clients')} />}
@@ -349,12 +368,13 @@ function Workspace({ session, url, navigate, onSignedOut }: {
   >
     {preview && <Banner status="warning" title="Preview uses synthetic sample records." />}
     {signOutError && <Failure error={signOutError} />}
+    {page && <page.Page key={page.id} preview={preview} />}
     {directory && <Directory initialQuery={url.searchParams.get('q') ?? ''} navigate={navigate} />}
     {route && current.result?.error && <Failure error={current.result.error} retry={current.refresh} />}
     {route && !current.result && <Loading label={kind ? 'Loading account details…' : 'Loading Client 360…'} />}
     {client && clientRequest.result?.readAt && <ClientDetails record={client} navigate={navigate} readAt={clientRequest.result.readAt} />}
     {kind && account && accountRequest.result?.readAt && <AccountDetails account={account} kind={kind} readAt={accountRequest.result.readAt} />}
-    {!directory && !route && <Section title="Page unavailable"><RecordLink to="/clients" navigate={navigate}>Client directory</RecordLink></Section>}
+    {!directory && !route && !page && <Section title="Page unavailable"><RecordLink to="/clients" navigate={navigate}>Client directory</RecordLink></Section>}
   </AppShell>;
 }
 
