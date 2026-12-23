@@ -61,11 +61,18 @@ jobs:
           assert.equal(page.status, 200);
           const html = await page.text();
           assert.match(html, /data-astryx-theme="kasturi"/);
-          const asset = html.match(/<link[^>]*href="(\/assets\/[^"]+\.css)"/)?.[1];
-          assert.ok(asset, 'The production entrypoint must reference a compiled stylesheet');
-          const response = await fetch(origin + asset);
-          assert.equal(response.status, 200);
-          const css = await response.text();
+          const stylesheets = [...html.matchAll(/<link\b[^>]*>/gi)]
+            .map(([link]) => link)
+            .filter(link => /\srel\s*=\s*(["'])stylesheet\1/i.test(link))
+            .map(link => link.match(/\shref\s*=\s*(["'])(\/assets\/[a-z0-9_.-]+\.css)\1/i)?.[2]);
+          assert.ok(stylesheets.length > 0 && stylesheets.every(Boolean),
+            'The production entrypoint must link local compiled stylesheets');
+          const css = (await Promise.all(stylesheets.map(async asset => {
+            const response = await fetch(origin + asset);
+            assert.equal(response.status, 200, `Could not load stylesheet ${asset}`);
+            assert.match(response.headers.get('content-type') ?? '', /^text\/css(?:;|$)/i);
+            return response.text();
+          }))).join('\n');
           assert.match(css, /\.kasturi-shell\b/);
           assert.match(css, /--fabric-primary\b/);
           assert.match(css, /IBM Plex Sans/);
