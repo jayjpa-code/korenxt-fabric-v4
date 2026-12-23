@@ -146,6 +146,10 @@ export async function createApp({
           if (mode !== 'connected') throw new ApiError(405, 'The General view requires a connected staff session.');
           return sendJson(res, 200, await core.general(asId(clientId), signedIn));
         }
+        if (kind === 'savings' && url.searchParams.get('view') === 'general') {
+          if (mode !== 'connected') throw new ApiError(405, 'The General view requires a connected staff session.');
+          return sendJson(res, 200, await core.savingsGeneral(asId(clientId), asId(accountId), signedIn));
+        }
         const result = kind
           ? await core.account(asId(clientId), kind, asId(accountId), signedIn)
           : await core.detail(asId(clientId), signedIn);

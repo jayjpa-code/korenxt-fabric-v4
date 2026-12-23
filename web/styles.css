@@ -75,3 +75,21 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.fabric-savings-general .fabric-client-fields > div {
+  padding-inline: var(--spacing-3);
+}
+
+.fabric-savings-general dd[data-format='money'] {
+  text-align: end;
+  white-space: nowrap;
+  overflow-x: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 420px) {
+  .fabric-savings-general .fabric-client-fields > div:has(dd[data-format='money']) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spacing-1);
+  }
+}

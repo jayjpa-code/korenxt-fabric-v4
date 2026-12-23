@@ -1,3 +1,5 @@
+import { savingsGeneralView } from './savings-general.mjs';
+
 export class ApiError extends Error {
   constructor(status, message) {
     super(message);
@@ -13,6 +15,12 @@ const nativeErrors = {
 };
 
 const MONEY_FIELDS = new Set(['accountBalance', 'totalOutstanding', 'amount']);
+const SAVINGS_GENERAL_DECIMALS = new Set([
+  ...MONEY_FIELDS, 'availableBalance', 'nominalAnnualInterestRate', 'totalDeposits', 'totalInterestEarned',
+  'totalWithdrawals', 'totalWithdrawalFees', 'totalAnnualFees', 'totalInterestPosted', 'interestNotPosted',
+  'totalOverdraftInterestDerived', 'overdraftLimit', 'minOverdraftForInterestCalculation',
+  'minBalanceForInterestCalculation', 'minRequiredBalance', 'onHoldFunds',
+]);
 const savingsPermissions = {
   deposit: 'DEPOSIT_SAVINGSACCOUNT',
   withdrawal: 'WITHDRAWAL_SAVINGSACCOUNT',
@@ -29,7 +37,7 @@ export function createNativeClient(baseUrl, tenant) {
     throw new Error('FINERACT_BASE_URL must be an HTTP(S) API base URL without credentials.');
   }
 
-  async function request(path, { authorization, body, idempotencyKey } = {}) {
+  async function request(path, { authorization, body, idempotencyKey, decimalFields = MONEY_FIELDS } = {}) {
     let response;
     try {
       response = await fetch(new URL(path, base), {
@@ -83,7 +91,7 @@ export function createNativeClient(baseUrl, tenant) {
 
     try {
       return JSON.parse(await response.text(), (key, value, context) => {
-        return MONEY_FIELDS.has(key) && typeof value === 'number' ? context.source : value;
+        return decimalFields.has(key) && typeof value === 'number' ? context.source : value;
       });
     } catch {
       throw new ApiError(502, idempotencyKey ? reconciliationMessage : 'Fineract returned an unreadable response.');
@@ -184,6 +192,17 @@ export function createNativeClient(baseUrl, tenant) {
     return { account: accountView(nativeAccount, kind), kind };
   }
 
+  async function savingsGeneral(clientId, accountId, actor) {
+    const path = await linkedAccountPath(clientId, 'savings', accountId, actor);
+    const account = await request(path, {
+      authorization: actor.authorization, decimalFields: SAVINGS_GENERAL_DECIMALS,
+    });
+    if (!account?.status?.value || !account.summary || !account.currency?.code) {
+      throw new ApiError(502, 'Fineract returned incomplete savings account details.');
+    }
+    return savingsGeneralView(account, nativeDate);
+  }
+
   async function savingsTransactionTemplate(clientId, accountId, actor) {
     const path = await linkedAccountPath(clientId, 'savings', accountId, actor);
     const template = await read(`${path}/transactions/template`, actor);
@@ -215,7 +234,7 @@ export function createNativeClient(baseUrl, tenant) {
     return { resourceId, commandId };
   }
 
-  return { signIn, search, detail, general, account, savingsTransactionTemplate, savingsTransaction };
+  return { signIn, search, detail, general, account, savingsGeneral, savingsTransactionTemplate, savingsTransaction };
 }
 
 function accountPath(kind, id) {
