@@ -1,9 +1,7 @@
-export class ApiError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
+import { ApiError } from './api-error.mjs';
+import { createFinanceBindings } from './finance.mjs';
+
+export { ApiError } from './api-error.mjs';
 
 const nativeErrors = {
   401: 'Your Fineract session has expired. Sign in to continue.',
@@ -20,7 +18,7 @@ export function createNativeClient(baseUrl, tenant) {
     throw new Error('FINERACT_BASE_URL must be an HTTP(S) API base URL without credentials.');
   }
 
-  async function request(path, { authorization, body } = {}) {
+  async function request(path, { authorization, body, maxBytes, exactNumbers } = {}) {
     let response;
     try {
       response = await fetch(new URL(path, base), {
@@ -54,16 +52,17 @@ export function createNativeClient(baseUrl, tenant) {
     }
 
     try {
-      return JSON.parse(await response.text(), (key, value, context) => {
-        return MONEY_FIELDS.has(key) && typeof value === 'number' ? context.source : value;
+      return JSON.parse(maxBytes ? await boundedText(response, maxBytes) : await response.text(), (key, value, context) => {
+        return (exactNumbers || MONEY_FIELDS.has(key)) && typeof value === 'number' ? context.source : value;
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
       throw new ApiError(502, 'Fineract returned an unreadable response.');
     }
   }
 
-  function read(path, actor) {
-    return request(path, { authorization: actor.authorization });
+  function read(path, actor, options) {
+    return request(path, { ...options, authorization: actor.authorization });
   }
 
   async function signIn(credentials) {
@@ -75,6 +74,8 @@ export function createNativeClient(baseUrl, tenant) {
       name: identity.staffDisplayName || identity.username,
       role: identity.roles?.map(role => role.name).join(', ') || 'Staff',
       authorization: 'Basic ' + identity.base64EncodedAuthenticationKey,
+      officeId: identity.officeId,
+      permissions: Array.isArray(identity.permissions) ? identity.permissions : [],
     };
   }
 
@@ -130,7 +131,18 @@ export function createNativeClient(baseUrl, tenant) {
     return { account: accountView(nativeAccount, kind), kind };
   }
 
-  return { signIn, search, detail, account };
+  return { signIn, search, detail, account, finance: createFinanceBindings(read) };
+}
+
+async function boundedText(response, maxBytes) {
+  const segments = [];
+  let size = 0;
+  for await (const bin of response.body) {
+    size += bin.byteLength;
+    if (size > maxBytes) throw new ApiError(502, 'The native response exceeds the review limit.');
+    segments.push(bin);
+  }
+  return Buffer.concat(segments, size).toString('utf8');
 }
 
 function accountPath(kind, id) {
