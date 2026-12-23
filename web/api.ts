@@ -35,6 +35,7 @@ export interface Client {
 
 export interface Transaction {
   id: number;
+  paymentTypeId?: number;
   date: string;
   type: string;
   amount: string | number | null;

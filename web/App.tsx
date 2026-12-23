@@ -30,8 +30,13 @@ function savingsLockKey(bankId: string, accountPath: string) {
 
 function readSavingsLock(key: string): SavingsAttempt | undefined {
   try {
-    const command = sessionStorage.getItem(key);
-    if (command === 'deposit' || command === 'withdrawal') return { command, stage: 'unknown' };
+    const saved = sessionStorage.getItem(key);
+    if (!saved) return;
+    if (saved === 'deposit' || saved === 'withdrawal') return { command: saved, stage: 'unknown' };
+    const { command, requestReference } = JSON.parse(saved);
+    if (command === 'deposit' || command === 'withdrawal') {
+      return { command, stage: 'unknown', requestReference: typeof requestReference === 'string' ? requestReference : undefined };
+    }
   } catch {
     // The in-memory review state still protects the current page.
   }
@@ -39,7 +44,9 @@ function readSavingsLock(key: string): SavingsAttempt | undefined {
 
 function storeSavingsLock(key: string, attempt?: SavingsAttempt) {
   try {
-    if (attempt) sessionStorage.setItem(key, attempt.command);
+    if (attempt) sessionStorage.setItem(key, JSON.stringify({
+      command: attempt.command, requestReference: attempt.requestReference,
+    }));
     else sessionStorage.removeItem(key);
   } catch {
     // The in-memory review state still protects the current page.
@@ -356,7 +363,7 @@ function Workspace({ session, url, navigate, onSignedOut }: {
   const client = clientRequest.result?.data;
   const account = accountRequest.result?.data?.account;
   const accountType = kind === 'savings' ? 'Savings account' : 'Loan account';
-  const actionTitle = command === 'deposit' ? 'Deposit' : 'Withdrawal';
+  const actionTitle = command === 'deposit' ? 'Deposit Money To Saving Account' : 'Withdraw Money From Saving Account';
   const title = command ? actionTitle : account?.productName ?? client?.client.displayName ?? (directory ? 'Client directory' : kind ? accountType : route ? 'Client 360' : 'Page unavailable');
   const status = account?.status ?? client?.client.status;
   const crumbs = ['FABCore', 'Clients', 'All clients'];

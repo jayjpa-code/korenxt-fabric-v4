@@ -244,6 +244,9 @@ function accountView(account, kind) {
           : transaction.date,
         type: transaction.transactionType?.value ?? transaction.type?.value ?? 'Transaction',
         amount: transaction.amount,
+        ...(savings && isNativeId(transaction.paymentDetailData?.paymentType?.id) && {
+          paymentTypeId: transaction.paymentDetailData.paymentType.id,
+        }),
       })),
     }),
   };

@@ -119,7 +119,10 @@ test('savings commands use native templates, actor grants, ownership, and upstre
       '/v1/savingsaccounts/8/transactions/template': { date: null, currency: {}, paymentTypeOptions: [] },
       '/v1/savingsaccounts/7?associations=transactions': {
         id: 7, currency: { code: 'PHP' }, summary: { accountBalance: '90071992547419.93' },
-        transactions: [{ id: 81, date: [2026, 12, 2], transactionType: { value: 'Deposit' }, amount: '90071992547409.93' }],
+        transactions: [{
+          id: 81, date: [2026, 12, 2], transactionType: { value: 'Deposit' }, amount: '90071992547409.93',
+          paymentDetailData: { paymentType: { id: 4 }, accountNumber: 'private synthetic payment reference' },
+        }],
       },
     };
     if (method === 'GET' && data[url]) return res.end(JSON.stringify(data[url]));
@@ -214,7 +217,7 @@ test('savings commands use native templates, actor grants, ownership, and upstre
   });
   assert.equal(writeCalls()[1].idempotencyKey, key);
   const readback = await (await fetch(`${base}/api/clients/1/savings/7`, { headers: { cookie: teller } })).json();
-  assert.deepEqual(readback.account.transactions, [{ id: 81, date: '2026-12-02', type: 'Deposit', amount: exactBody.transactionAmount }]);
+  assert.deepEqual(readback.account.transactions, [{ id: 81, date: '2026-12-02', type: 'Deposit', amount: exactBody.transactionAmount, paymentTypeId: 4 }]);
 
   const withdrawalKey = '1e21315d-8376-4244-9438-93dbdcc1890c';
   const pending = await post({ command: 'withdrawal', idempotencyKey: withdrawalKey });

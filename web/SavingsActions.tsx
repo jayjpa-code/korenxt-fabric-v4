@@ -13,14 +13,16 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { Button, Section } from '@mifos/kasturi';
 import { request, RequestError } from './api';
 import type { Account, SavingsAction } from './api';
+import { matchesSavingsPosting } from './savings-confirmation';
+import type { SavingsIntent } from './savings-confirmation';
 
 const labels = { deposit: 'Deposit', withdrawal: 'Withdrawal' };
 const paymentFields = [
-  ['accountNumber', 'Account number'],
-  ['checkNumber', 'Cheque number'],
-  ['routingCode', 'Routing code'],
-  ['receiptNumber', 'Receipt number'],
-  ['bankNumber', 'Bank number'],
+  ['accountNumber', 'Account Number'],
+  ['checkNumber', 'Cheque'],
+  ['routingCode', 'Routing Code'],
+  ['receiptNumber', 'Receipt Number'],
+  ['bankNumber', 'Bank'],
 ] as const;
 type PaymentField = typeof paymentFields[number][0];
 type Template = {
@@ -31,8 +33,8 @@ type Template = {
 type NativeResult = { resourceId: number | null; commandId: number | null };
 type TemplateRead = { command: SavingsAction } & ({ data: Template; error?: never } | { data?: never; error: Error });
 export type SavingsAttempt =
-  | { stage: 'submitting' | 'unknown'; command: SavingsAction }
-  | ({ stage: 'accepted'; command: SavingsAction; priorIds: number[] } & NativeResult);
+  | { stage: 'submitting' | 'unknown'; command: SavingsAction; requestReference?: string }
+  | ({ stage: 'accepted'; command: SavingsAction; priorIds: number[]; expected: SavingsIntent; requestReference: string } & NativeResult);
 
 function isoDate(value: string | null): ISODateString | undefined {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
@@ -69,7 +71,7 @@ function NativeSavingsForm({ accountPath, command, template, businessDate, accou
 }) {
   const [date, setDate] = useState<ISODateString | undefined>(businessDate);
   const [dateInvalid, setDateInvalid] = useState(false);
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState('0');
   const [payment, setPayment] = useState<string>();
   const [details, setDetails] = useState<Partial<Record<PaymentField, string>>>({});
   const [showDetails, setShowDetails] = useState(false);
@@ -85,8 +87,8 @@ function NativeSavingsForm({ accountPath, command, template, businessDate, accou
     if (locked || submitting.current) return;
     const exactAmount = amount.trim();
     const paymentType = template.paymentTypeOptions.find(({ id }) => String(id) === payment);
-    if (!date || dateInvalid || date > businessDate) {
-      setError(new Error('Choose a transaction date on or before the bank business date.'));
+    if (!date || dateInvalid || date < '2000-01-01' || date > businessDate) {
+      setError(new Error('Choose a transaction date from 1 January 2000 through the bank business date.'));
       return;
     }
     if (!/^\d+(?:\.\d+)?$/.test(exactAmount) || !/[1-9]/.test(exactAmount)) {
@@ -116,11 +118,22 @@ function NativeSavingsForm({ accountPath, command, template, businessDate, accou
         return value ? [[key, value]] : [];
       }),
     ) : {};
+    if (!currencyCode || account.currency !== currencyCode) {
+      setError(new Error('Check the native account and form currency before submitting.'));
+      return;
+    }
+    const expected = {
+      accountId: account.id,
+      amount: exactAmount,
+      currency: currencyCode,
+      date,
+      paymentTypeId: paymentType.id,
+    };
     const idempotencyKey = globalThis.crypto.randomUUID();
     const priorIds = account.transactions?.map(({ id }) => id) ?? [];
     submitting.current = true;
     setError(undefined);
-    onAttempt({ stage: 'submitting', command });
+    onAttempt({ stage: 'submitting', command, requestReference: idempotencyKey });
     try {
       const result = await request<NativeResult>(`${accountPath}/transactions?command=${command}`, {
         method: 'POST',
@@ -131,9 +144,9 @@ function NativeSavingsForm({ accountPath, command, template, businessDate, accou
         }),
       });
       if (result.resourceId != null || result.commandId != null) {
-        onAttempt({ ...result, stage: 'accepted', command, priorIds });
+        onAttempt({ ...result, stage: 'accepted', command, priorIds, expected, requestReference: idempotencyKey });
       } else {
-        onAttempt({ stage: 'unknown', command });
+        onAttempt({ stage: 'unknown', command, requestReference: idempotencyKey });
       }
       onRefresh();
     } catch (reason) {
@@ -141,7 +154,7 @@ function NativeSavingsForm({ accountPath, command, template, businessDate, accou
         onAttempt(undefined);
         setError(asError(reason));
       } else {
-        onAttempt({ stage: 'unknown', command });
+        onAttempt({ stage: 'unknown', command, requestReference: idempotencyKey });
         onRefresh();
       }
     } finally {
@@ -152,27 +165,28 @@ function NativeSavingsForm({ accountPath, command, template, businessDate, accou
   return <form onSubmit={submit} aria-busy={pending}>
     <VStack gap={4}>
       <FormLayout>
-        <DateInput label="Transaction date" value={date} onChange={setDate} max={businessDate}
+        <DateInput label="Transaction Date" value={date} onChange={setDate} min="2000-01-01" max={businessDate}
           onEntryErrorChange={(problem) => setDateInvalid(Boolean(problem))} format="system_date" isRequired
           isDisabled={locked} disabledMessage="This transaction is already submitted for processing." />
-        <TextInput label={currencyCode ? `Transaction amount (${currencyCode})` : 'Transaction amount'}
+        <TextInput label="Transaction Amount" description={currencyCode}
           value={amount} onChange={setAmount} inputMode="decimal" isRequired isReadOnly={locked} />
-        <Selector label="Payment type" options={template.paymentTypeOptions.map(({ id, name }) => ({ value: String(id), label: name }))}
+        <Selector label="Payment Type" options={template.paymentTypeOptions.map(({ id, name }) => ({ value: String(id), label: name }))}
           value={payment} onChange={setPayment} isRequired isReadOnly={locked} />
-        {(payment || showDetails) && <Switch label="Show payment details" value={showDetails} onChange={(show) => {
+        <Switch label="Show Payment Details" value={showDetails} onChange={(show) => {
           setShowDetails(show);
           if (!show) setDetails({});
-        }} isDisabled={locked} />}
+        }} isDisabled={locked} />
         {showDetails && paymentFields.map(([key, label]) => <TextInput key={key}
           label={label} value={details[key] ?? ''} isReadOnly={locked}
+          inputMode={key === 'accountNumber' || key === 'checkNumber' ? 'numeric' : undefined}
           onChange={(value) => setDetails((current) => ({ ...current, [key]: value }))} />)}
         <TextArea label="Notes" value={note} onChange={setNote} rows={2} isReadOnly={locked} />
       </FormLayout>
       {error && <Banner role="alert" status="error" title={failureTitle(error, 'Transaction rejected')}
         description={error.message} />}
       {(!locked || pending) && <HStack gap={2} wrap="wrap">
-        <Button type="submit" label={`Submit ${command}`} variant="primary" isLoading={pending} busyLabel="Submitting…" />
         {!locked && <Button type="button" label="Cancel" variant="secondary" onClick={onCancel} />}
+        <Button type="submit" label="Submit" variant="primary" isLoading={pending} busyLabel="Submitting…" />
       </HStack>}
     </VStack>
   </form>;
@@ -203,9 +217,9 @@ export function SavingsActions({ accountPath, account, actions, command, attempt
   }, [accountPath, command]);
 
   const nativeId = attempt?.stage === 'accepted' ? attempt.resourceId : null;
-  const nativeType = attempt?.command === 'deposit' ? 'deposit' : 'withdrawal';
+  const observed = nativeId != null && account.transactions?.some(({ id }) => id === nativeId);
   const posted = attempt?.stage === 'accepted' && nativeId != null && !attempt.priorIds.includes(nativeId)
-    && Boolean(account.transactions?.some(({ id, type }) => id === nativeId && type.toLowerCase() === nativeType));
+    && matchesSavingsPosting(account, attempt.command, nativeId, attempt.expected);
   useEffect(() => {
     if (posted) onConfirmed();
   }, [posted, onConfirmed]);
@@ -221,15 +235,20 @@ export function SavingsActions({ accountPath, account, actions, command, attempt
   return <Section title="Savings transactions">
     <VStack gap={4}>
       {attempt?.stage === 'unknown' && <Banner role="alert" status="warning" title="Posting outcome unknown"
-        description="Check the account activity and reconcile the original request before making another submission."
+        description={attempt.requestReference
+          ? `Reconcile the account activity before another submission. Request reference ${attempt.requestReference}.`
+          : 'Check the account activity and reconcile the original request before making another submission.'}
         endContent={checkAccount} />}
       {attempt?.stage === 'accepted' && (posted
         ? <Banner role="status" status="success" title={`${labels[attempt.command]} confirmed`}
           description={`Native transaction ${nativeId} appears in the account activity.`} />
-        : <Banner role="status" status="info" title="Awaiting native posting confirmation"
-          description={nativeId != null
-            ? `Reference ${nativeId} is awaiting confirmation in the account activity.`
-            : `Native command ${attempt.commandId} was accepted. Check its approval and account activity before submitting again.`}
+        : <Banner role="status" status={observed ? 'warning' : 'info'}
+          title={observed ? 'Native posting requires reconciliation' : 'Awaiting native posting confirmation'}
+          description={observed
+            ? `Transaction ${nativeId} does not match all confirmed request details. Reconcile before another submission.`
+            : nativeId != null
+              ? `Reference ${nativeId} is awaiting confirmation in the account activity.`
+              : `Native command ${attempt.commandId} was accepted. Check its approval and account activity before submitting again.`}
           endContent={checkAccount} />)}
       {attempt?.stage === 'submitting' && !formCommand && <Text role="status">Submitting transaction…</Text>}
       {(!attempt || posted) && !command && <HStack gap={2} wrap="wrap">
