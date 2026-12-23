@@ -1,32 +1,49 @@
-import {
-  ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Building2, ChevronRight,
-  CircleAlert, Database, Landmark, LoaderCircle, LogOut, RefreshCw, Search,
-  ShieldCheck, UserRound, UsersRound, Wallet,
-} from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { CSSProperties, FormEvent, MouseEvent, ReactNode } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import { Banner } from '@astryxdesign/core/Banner';
+import { FormLayout } from '@astryxdesign/core/FormLayout';
+import { Heading } from '@astryxdesign/core/Heading';
+import { Icon } from '@astryxdesign/core/Icon';
+import { Link } from '@astryxdesign/core/Link';
+import { HStack, VStack } from '@astryxdesign/core/Stack';
+import { Spinner } from '@astryxdesign/core/Spinner';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
 import { Theme } from '@astryxdesign/core/theme';
-import { Money, StatusChip, TenantProvider } from '@mifos/kasturi';
+import { AppShell, Button, KasturiPortals, KpiTile, LedgerTable, Money, Section, StatusChip, TenantProvider, useTenant } from '@mifos/kasturi';
+import type { LedgerColumn, LedgerRow, StatusChipProps } from '@mifos/kasturi';
 import { kasturiTheme } from '@mifos/kasturi/theme';
 import { request, RequestError } from './api';
-import type { Account, AccountKind, AccountRecord, BankProfile, Client, ClientRecord, Mode, Session } from './api';
+import type { Account, AccountKind, AccountRecord, BankProfile, Client, ClientRecord, Session } from './api';
 
 type Navigate = (path: string, replace?: boolean) => void;
-type Loaded<T> = { path: string; data: T; error?: never } | { path: string; data?: never; error: Error };
+type StaffSession = Session & { user: NonNullable<Session['user']> };
+type Load<T> = { data: T; readAt: string; error?: never } | { data?: never; readAt?: never; error: Error };
 
-function useRequest<T>(path: string, revision = 0) {
-  const [result, setResult] = useState<Loaded<T>>();
+const clientPortal = KasturiPortals.find(({ id }) => id === 'clients')!;
+const portals = [{ ...clientPortal, nav: [['Find', [['clients', 'All clients']]]] as typeof clientPortal.nav }];
+
+function useRead<T>(path: string | null) {
+  const [revision, setRevision] = useState(0);
+  const [state, setState] = useState<{ path: string; revision: number; result: Load<T> }>();
   useEffect(() => {
+    if (!path) return;
     const controller = new AbortController();
+    const complete = (result: Load<T>) => {
+      if (!controller.signal.aborted) setState({ path, revision, result });
+    };
     request<T>(path, { signal: controller.signal }).then(
-      (data) => setResult({ path, data }),
-      (error: Error) => {
-        if (!controller.signal.aborted) setResult({ path, error });
-      },
+      (data) => complete({ data, readAt: new Date().toISOString() }),
+      (error: Error) => complete({ error }),
     );
     return () => controller.abort();
   }, [path, revision]);
-  return result?.path === path ? result : undefined;
+  const current = path && state?.path === path ? state : undefined;
+  return {
+    result: current?.result,
+    loading: Boolean(path && current?.revision !== revision),
+    refresh: () => setRevision((previous) => previous + 1),
+  };
 }
 
 function useRoute() {
@@ -38,115 +55,121 @@ function useRoute() {
   }, []);
   const navigate: Navigate = (path, replace = false) => {
     if (replace) window.history.replaceState(null, '', path);
-    else window.history.pushState(null, '', path);
+    else if (window.location.pathname + window.location.search !== path) window.history.pushState(null, '', path);
     setLocation(path);
     window.scrollTo(0, 0);
   };
   return { url: new URL(location, window.location.origin), navigate };
 }
 
-function Link({ to, navigate, children, ...props }: {
-  to: string;
-  navigate: Navigate;
-  children: ReactNode;
-  className?: string;
-  'aria-current'?: 'page';
-  'aria-label'?: string;
-}) {
-  function follow(event: MouseEvent<HTMLAnchorElement>) {
+function RecordLink({ to, navigate, children }: { to: string; navigate: Navigate; children: ReactNode }) {
+  return <Link href={to} weight="semibold" onClick={(event) => {
     if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     navigate(to);
-  }
-  return <a {...props} href={to} onClick={follow}>{children}</a>;
+  }}>{children}</Link>;
 }
 
-function tenantStyle(profile: BankProfile): CSSProperties {
-  const safeHex = (value?: string) => value && /^#[a-f\d]{6}$/i.test(value) ? value : undefined;
-  return {
-    '--primary': safeHex(profile.appearance?.primary),
-    '--interactive': safeHex(profile.appearance?.interactive),
-    '--canvas': safeHex(profile.appearance?.canvas),
-  } as CSSProperties;
+function useBankTheme(profile?: BankProfile) {
+  const [logoReady, setLogoReady] = useState(false);
+  useEffect(() => {
+    if (!profile) return;
+    const page = document.documentElement;
+    page.lang = profile.locale;
+    document.title = `${profile.name} · KoreNXT Fabric`;
+    const tokens = [
+      ['--fabric-primary', profile.appearance?.primary],
+      ['--fabric-interactive', profile.appearance?.interactive],
+      ['--fabric-canvas', profile.appearance?.canvas],
+    ] as const;
+    for (const [name, value] of tokens) {
+      if (value && /^#[a-f\d]{6}$/i.test(value)) page.style.setProperty(name, value);
+    }
+    let active = true;
+    if (profile.logoAvailable) {
+      const mark = new Image();
+      mark.onload = () => {
+        if (!active) return;
+        page.dataset.fabricLogo = '';
+        setLogoReady(true);
+      };
+      mark.src = '/brand/logo';
+    }
+    return () => {
+      active = false;
+      setLogoReady(false);
+      delete page.dataset.fabricLogo;
+      for (const [name] of tokens) page.style.removeProperty(name);
+    };
+  }, [profile]);
+  return logoReady;
 }
 
-function Mark({ profile }: { profile: BankProfile }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <span className="bank-mark" aria-hidden="true">
-      {profile.logoAvailable && !failed
-        ? <img src="/brand/logo" alt="" onError={() => setFailed(true)} />
-        : <Landmark size={21} strokeWidth={1.8} />}
-    </span>
-  );
+function statusProps(status: string): StatusChipProps {
+  const normalized = status.trim().toLowerCase();
+  const tone = /^(active|approved|current)$/.test(normalized) ? 'success'
+    : /pending|submitted|awaiting/.test(normalized) ? 'warning' : 'neutral';
+  return { tone, label: status || 'Unavailable', size: 'sm' };
 }
 
-function BankIdentity({ profile }: { profile: BankProfile }) {
-  return (
-    <div className="bank-identity">
-      <Mark key={profile.id} profile={profile} />
-      <div><strong>{profile.name}</strong><span>Staff workspace</span></div>
-    </div>
-  );
+function useAmount(amount: Account['balance'], currency?: string) {
+  const tenant = useTenant({ currency });
+  const format = new Intl.NumberFormat(tenant.locale, { style: 'currency', currency: tenant.currency });
+  const numeric = amount == null ? null : Number(amount);
+  // Intl takes decimal strings directly. If conversion would change the display,
+  // retain the precise decimal instead of passing it to Money as a binary64 value.
+  const exact = amount != null && typeof amount === 'string' && format.format(amount as unknown as number) !== format.format(numeric!)
+    ? format.format(amount as unknown as number).replace('-', '−') : undefined;
+  return { exact, numeric, currency: tenant.currency };
 }
 
-function ModeChip({ mode }: { mode: Mode }) {
-  return <span className={`mode-chip ${mode}`}><span />{mode === 'connected' ? 'Connected' : 'Preview'}</span>;
+function Amount({ value, currency }: { value: Account['balance']; currency?: string }) {
+  const amount = useAmount(value, currency);
+  return amount.exact
+    ? <span className="kasturi-money" data-kasturi-money="" data-variant="column">{amount.exact}</span>
+    : <Money amount={amount.numeric} currency={amount.currency} variant="column" />;
 }
 
-function Status({ status }: { status: string }) {
-  const tone = /^(active|approved|current)$/i.test(status) ? 'success'
-    : /pending|submitted|awaiting/i.test(status) ? 'warning' : 'neutral';
-  return <StatusChip className="status" size="sm" tone={tone} label={status || 'Unavailable'} />;
-}
-
-function Initials({ name }: { name: string }) {
-  const value = name.trim().split(/\s+/).slice(0, 2).map((part) => [...part][0]).join('');
-  return <span className="initials" aria-hidden="true">{value || '•'}</span>;
-}
-
-function Balance({ amount, currency, profile }: { amount: Account['balance'] | undefined; currency?: string; profile: BankProfile }) {
-  if (amount == null) return <Money className="balance unavailable" amount={null} currency={currency} />;
-  if (typeof amount === 'number' || /^-?\d{1,12}(?:\.\d{1,2})?$/.test(amount)) {
-    return <Money className="balance" amount={Number(amount)} currency={currency} />;
-  }
-  // Intl accepts decimal strings directly. Keep larger native values intact beyond binary64 precision.
-  const format = new Intl.NumberFormat(profile.locale, { style: 'currency', currency: currency || profile.currency });
-  return <span className="balance">{format.format(amount as unknown as number).replace('-', '−')}</span>;
-}
-
-function Loading({ label }: { label: string }) {
-  return <div className="notice loading" role="status"><LoaderCircle size={18} className="spin" />{label}</div>;
+function BalanceFigure({ label, value, currency }: { label: string; value: Account['balance']; currency?: string }) {
+  const amount = useAmount(value, currency);
+  return amount.exact
+    ? <VStack padding={4} gap={1}><Text type="supporting" color="secondary">{label}</Text><Heading level={3}><Amount value={value} currency={currency} /></Heading></VStack>
+    : <KpiTile variant="flush" label={label} amount={amount.numeric} currency={amount.currency} scale="none" />;
 }
 
 function Failure({ error, retry }: { error: Error; retry?: () => void }) {
   const status = error instanceof RequestError ? error.status : undefined;
-  const title = status === 403 ? 'Access denied' : status === 401 ? 'Sign-in required' : status === 404 ? 'Record unavailable' : 'The request could not be completed';
-  return (
-    <div className="notice failure" role="alert">
-      <CircleAlert size={21} />
-      <div><strong>{title}</strong><p>{error instanceof RequestError ? error.message : 'Check the connection and try again.'}</p></div>
-      {retry && status !== 403 && status !== 404 && <button className="button secondary" onClick={retry}>Retry</button>}
-    </div>
-  );
+  const title = status === 403 ? 'Access denied' : status === 401 ? 'Sign-in required' : status === 404 ? 'Record unavailable' : 'Request could not be completed';
+  return <Banner role="alert" status="error" title={title}
+    description={error instanceof RequestError ? error.message : 'Check the connection and try again.'}
+    endContent={retry && status !== 403 && status !== 404 ? <Button label="Retry" variant="secondary" onClick={retry} /> : undefined} />;
 }
 
-function SignIn({ session, onSignedIn }: { session: Session; onSignedIn: (value: Session) => void }) {
+function Loading({ label }: { label: string }) {
+  return <HStack role="status" gap={2} vAlign="center"><Spinner size="sm" aria-label="" /><Text color="secondary">{label}</Text></HStack>;
+}
+
+function SignIn({ session, logoReady, onSignedIn }: { session: Session; logoReady: boolean; onSignedIn: (value: Session) => void }) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error>();
+  const preview = session.mode === 'preview';
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const form = new FormData(event.currentTarget);
+    if (!preview && (!username.trim() || !password)) {
+      setError(new RequestError(400, 'Enter your username and password.'));
+      return;
+    }
     setBusy(true);
     setError(undefined);
     try {
-      const value = await request<Session>('/session', {
+      onSignedIn(await request<Session>('/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: form.get('username'), password: form.get('password') }),
-      });
-      onSignedIn(value);
+        body: JSON.stringify(preview ? {} : { username, password }),
+      }));
     } catch (reason) {
       setError(reason instanceof Error ? reason : new Error('Sign-in failed.'));
     } finally {
@@ -154,185 +177,132 @@ function SignIn({ session, onSignedIn }: { session: Session; onSignedIn: (value:
     }
   }
   return (
-    <main className="sign-in">
-      <section className="sign-in-panel">
-        <BankIdentity profile={session.profile} />
-        <div className="sign-in-content">
-          <ModeChip mode={session.mode} />
-          <h1>{session.mode === 'preview' ? 'Staff workspace preview' : 'Staff sign-in'}</h1>
-          <p className="lead">{session.mode === 'preview' ? 'Explore Client 360 with synthetic sample records.' : 'Sign in with your assigned staff account to access Client 360.'}</p>
-          <form onSubmit={submit} className="sign-in-form">
-            {session.mode === 'connected' && <>
-              <label htmlFor="username">Username</label>
-              <input id="username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus />
-              <label htmlFor="password">Password</label>
-              <input id="password" name="password" autoComplete="current-password" type="password" required />
-            </>}
-            {error && <Failure error={error} />}
-            <button className="button primary sign-in-button" type="submit" disabled={busy}>
-              {busy ? 'Opening workspace…' : session.mode === 'preview' ? 'Open preview' : 'Sign in'}
-              {busy ? <LoaderCircle size={17} className="spin" /> : <ArrowRight size={17} />}
-            </button>
+    <main className="fabric-entry">
+      <VStack gap={4} width="100%">
+        <HStack gap={3} vAlign="center">
+          {logoReady ? <img className="fabric-entry-mark" src="/brand/logo" alt="" /> : <Icon icon="kasturi:landmark" size="lg" color="accent" />}
+          <Heading level={2} accessibilityLevel={1}>{session.profile.name}</Heading>
+        </HStack>
+        <Section title={preview ? 'Staff workspace preview' : 'Staff sign-in'}
+          description={preview ? 'Explore Client 360 with synthetic sample records.' : 'Sign in with your assigned staff account.'}>
+          <form onSubmit={submit}>
+            <VStack gap={4}>
+              {!preview && <FormLayout defaultOptionality="required">
+                <TextInput label="Username" value={username} onChange={setUsername} htmlName="username" autoComplete="username" autoCapitalize="none" hasAutoCorrect={false} hasSpellCheck={false} hasAutoFocus />
+                <TextInput label="Password" value={password} onChange={setPassword} htmlName="password" type="password" autoComplete="current-password" />
+              </FormLayout>}
+              {error && <Failure error={error} />}
+              <Button type="submit" label={preview ? 'Open preview' : 'Sign in'} busyLabel="Opening workspace…" variant="primary" isLoading={busy} />
+            </VStack>
           </form>
-        </div>
-        <div className="sign-in-footer"><ShieldCheck size={16} />Powered by KoreNXT</div>
-      </section>
-      <aside className="sign-in-side" aria-label="Workspace information">
-        <div className="sign-in-illustration" aria-hidden="true"><span /><span /><span /><Landmark size={105} strokeWidth={0.75} /></div>
-        <div className="sign-in-aside-copy"><span className="product-tag">KoreNXT Fabric</span><h2>Client 360</h2><p>Find a client and review their linked savings and loan accounts in FABCore.</p></div>
-      </aside>
+        </Section>
+        <Text type="supporting" color="secondary">Powered by KoreNXT</Text>
+      </VStack>
     </main>
   );
 }
 
 function Directory({ initialQuery, navigate }: { initialQuery: string; navigate: Navigate }) {
   const [query, setQuery] = useState(initialQuery);
-  const [revision, setRevision] = useState(0);
   useEffect(() => setQuery(initialQuery), [initialQuery]);
-  const result = useRequest<{ clients: Client[] }>(`/clients?q=${encodeURIComponent(initialQuery)}`, revision);
-  function submit(event: FormEvent<HTMLFormElement>) {
+  const { result, loading, refresh } = useRead<{ clients: Client[] }>(`/clients?q=${encodeURIComponent(initialQuery)}`);
+  const clients = result?.data?.clients ?? [];
+  const columns: LedgerColumn[] = [
+    { key: 'name', header: 'Client', render: (name, row) => <RecordLink to={`/clients/${row.id}`} navigate={navigate}>{String(name)}</RecordLink> },
+    { key: 'number', header: 'Client number', type: 'id' },
+    { key: 'office', header: 'Office' },
+    { key: 'status', header: 'Status', type: 'status' },
+  ];
+  const rows = clients.map((client) => ({ id: String(client.id), name: client.displayName, number: client.accountNo, office: client.officeName, status: statusProps(client.status) }));
+  function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const value = query.trim();
-    if (value === initialQuery) setRevision((previous) => previous + 1);
-    else navigate(value ? `/clients?q=${encodeURIComponent(value)}` : '/clients');
+    const term = query.trim();
+    if (term === initialQuery) refresh();
+    else navigate(term ? `/clients?q=${encodeURIComponent(term)}` : '/clients');
   }
   return (
-    <>
-      <div className="page-heading">
-        <div><h1>Client directory</h1><p>Find a client to open their Client 360 record.</p></div>
+    <Section title="All clients" count={result?.data ? rows.length : undefined} padding={0}>
+      <form onSubmit={search} role="search">
+        <HStack padding={3} gap={2} vAlign="end" wrap="wrap">
+          <TextInput type="search" label="Client name" placeholder="Search by client name" value={query}
+            onChange={(value) => setQuery(value.slice(0, 100))} startIcon="search" width={260} />
+          <Button type="submit" variant="primary" label="Search" />
+          {(initialQuery || query) && <Button variant="ghost" label="Clear" onClick={() => { setQuery(''); navigate('/clients'); }} />}
+        </HStack>
+      </form>
+      {result?.error ? <Failure error={result.error} retry={refresh} /> : <LedgerTable caption="Client directory" columns={columns}
+        rows={rows} isLoading={loading} isSelectable={false} empty={{ title: 'No clients found', body: 'Try a different client name.' }} />}
+    </Section>
+  );
+}
+
+function ClientDetails({ record, navigate, readAt }: { record: ClientRecord; navigate: Navigate; readAt: string }) {
+  const accounts = [
+    ...record.savings.map((account) => ({ account, kind: 'savings', type: 'Savings' })),
+    ...record.loans.map((account) => ({ account, kind: 'loans', type: 'Loan' })),
+  ];
+  const rows = accounts.map(({ account, kind, type }) => ({
+    id: `${kind}-${account.id}`, name: account.productName, kind: type, number: account.accountNo, status: statusProps(account.status),
+    balance: account.balance, currency: account.currency, href: `/clients/${record.client.id}/${kind}/${account.id}`,
+  }));
+  const columns: LedgerColumn[] = [
+    { key: 'name', header: 'Account', render: (name, row) => <RecordLink to={String(row.href)} navigate={navigate}>{String(name)}</RecordLink> },
+    { key: 'kind', header: 'Type' },
+    { key: 'number', header: 'Number', type: 'id' },
+    { key: 'status', header: 'Status', type: 'status' },
+    { key: 'balance', header: 'Balance', list: 'amount', render: (value, row) => <Amount value={value as Account['balance']} currency={row.currency} /> },
+  ];
+  const { savings, loans } = record.restricted ?? {};
+  return <>
+    <Section title="Relationship" asOf={readAt} padding={0}>
+      <div className="fabric-figures">
+        {!savings && record.savings.length === 1
+          ? <BalanceFigure label="Savings ledger balance" value={record.savings[0].balance} currency={record.savings[0].currency} />
+          : <KpiTile variant="flush" label="Visible savings accounts" amount={record.savings.length} unit=" " />}
+        {!loans && record.loans.length === 1
+          ? <BalanceFigure label="Loan outstanding balance" value={record.loans[0].balance} currency={record.loans[0].currency} />
+          : <KpiTile variant="flush" label="Visible loan accounts" amount={record.loans.length} unit=" " />}
       </div>
-      <section className="surface" aria-label="Client directory">
-        <form className="search-bar" role="search" onSubmit={submit}>
-          <div className="search-field"><Search size={18} /><input aria-label="Client name" placeholder="Search by client name" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={100} /></div>
-          <button className="button primary" type="submit">Search</button>
-          {initialQuery && <button className="button secondary" type="button" onClick={() => navigate('/clients')}>Clear</button>}
-        </form>
-        {!result && <Loading label="Loading client directory…" />}
-        {result?.error && <Failure error={result.error} retry={() => setRevision((previous) => previous + 1)} />}
-        {result?.data && <ClientTable clients={result.data.clients} navigate={navigate} />}
-      </section>
-    </>
-  );
+    </Section>
+    <Section title="Accounts" count={rows.length} padding={0}>
+      {savings && <Banner status="warning" role="status" title="Your role cannot open some savings accounts." />}
+      {loans && <Banner status="warning" role="status" title="Your role cannot open some loan accounts." />}
+      <LedgerTable className="fabric-money-ledger" caption="Linked accounts" columns={columns} rows={rows} isSelectable={false} empty={{ title: 'No accounts are visible for this client' }} />
+    </Section>
+  </>;
 }
 
-function ClientTable({ clients, navigate }: { clients: Client[]; navigate: Navigate }) {
-  if (clients.length === 0) return <div className="empty-state"><UsersRound size={26} /><strong>No clients found</strong><p>Try a different client name.</p></div>;
-  return (
-    <>
-      <div className="result-count" role="status">{clients.length} {clients.length === 1 ? 'client' : 'clients'} shown</div>
-      <table className="data-table client-table">
-        <thead><tr><th scope="col">Client name</th><th scope="col">Client number</th><th scope="col">Office</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">View record</span></th></tr></thead>
-        <tbody>{clients.map((client) => (
-          <tr key={client.id}>
-            <td data-label="Client name"><Link className="client-link" to={`/clients/${client.id}`} navigate={navigate}><Initials name={client.displayName} /><span>{client.displayName}</span></Link></td>
-            <td data-label="Client number" className="tabular">{client.accountNo}</td>
-            <td data-label="Office">{client.officeName}</td>
-            <td data-label="Status"><Status status={client.status} /></td>
-            <td className="row-action"><Link to={`/clients/${client.id}`} navigate={navigate} aria-label={`Open ${client.displayName}`}><ChevronRight size={18} /></Link></td>
-          </tr>
-        ))}</tbody>
-      </table>
-    </>
-  );
-}
-
-function ClientView({ id, navigate, profile }: { id: string; navigate: Navigate; profile: BankProfile }) {
-  const [revision, setRevision] = useState(0);
-  const result = useRequest<ClientRecord>(`/clients/${id}`, revision);
-  const record = result?.data;
-  return (
-    <>
-      <Link className="back-link" to="/clients" navigate={navigate}><ArrowLeft size={16} />Client directory</Link>
-      {result?.error && <Failure error={result.error} retry={() => setRevision((previous) => previous + 1)} />}
-      {!result && <Loading label="Loading Client 360…" />}
-      {record && <>
-        <div className="page-heading client-heading">
-          <div className="client-heading-name"><Initials name={record.client.displayName} /><div><p className="section-tag">Client 360</p><h1>{record.client.displayName}</h1></div></div>
-          <Status status={record.client.status} />
-        </div>
-        <dl className="surface overview">
-          <div><dt>Client number</dt><dd className="tabular">{record.client.accountNo}</dd></div>
-          <div><dt>Office</dt><dd><Building2 size={16} />{record.client.officeName}</dd></div>
-        </dl>
-        <div className="account-groups">
-          <AccountList kind="savings" accounts={record.savings} restricted={record.restricted?.savings} clientId={id} profile={profile} navigate={navigate} />
-          <AccountList kind="loans" accounts={record.loans} restricted={record.restricted?.loans} clientId={id} profile={profile} navigate={navigate} />
-        </div>
-      </>}
-    </>
-  );
-}
-
-function AccountList({ kind, accounts, restricted, clientId, profile, navigate }: { kind: AccountKind; accounts: Account[]; restricted?: boolean; clientId: string; profile: BankProfile; navigate: Navigate }) {
+function AccountDetails({ account, kind, readAt }: { account: Account; kind: AccountKind; readAt: string }) {
   const savings = kind === 'savings';
-  const heading = savings ? 'Savings accounts' : 'Loan accounts';
-  return (
-    <section className="surface account-group" aria-label={heading}>
-      <h2><span className="section-icon">{savings ? <Wallet size={18} /> : <ArrowUpRight size={19} />}</span>{heading}<span className="count">{accounts.length}</span></h2>
-      {restricted && <p className="account-empty" role="status"><ShieldCheck size={15} />Your role cannot open some {savings ? 'savings' : 'loan'} accounts.</p>}
-      {accounts.length === 0 && !restricted && <p className="account-empty">No {savings ? 'savings' : 'loan'} accounts are visible for this client.</p>}
-      {accounts.length > 0 && <ul>
-        {accounts.map((account) => (
-          <li key={account.id}><Link className="account-link" to={`/clients/${clientId}/${kind}/${account.id}`} navigate={navigate}>
-            <div><strong>{account.productName}</strong><span className="account-id">{account.accountNo}</span></div>
-            <div className="account-link-end"><Balance amount={account.balance} currency={account.currency} profile={profile} /><Status status={account.status} /></div>
-            <ChevronRight size={17} />
-          </Link></li>
-        ))}
-      </ul>}
-    </section>
-  );
-}
-
-function AccountView({ clientId, id, kind, profile, navigate }: { clientId: string; id: string; kind: AccountKind; profile: BankProfile; navigate: Navigate }) {
-  const [revision, setRevision] = useState(0);
-  const [refreshing, setRefreshing] = useState(false);
-  const result = useRequest<AccountRecord>(`/clients/${clientId}/${kind}/${id}`, revision);
-  useEffect(() => {
-    if (result) setRefreshing(false);
-  }, [result]);
-  const account = result?.data?.account;
-  const savings = kind === 'savings';
-  const refresh = () => {
-    setRefreshing(true);
-    setRevision((previous) => previous + 1);
-  };
-  return (
-    <>
-      <Link className="back-link" to={`/clients/${clientId}`} navigate={navigate}><ArrowLeft size={16} />Client 360</Link>
-      {!result && <Loading label="Loading account details…" />}
-      {result?.error && <Failure error={result.error} retry={refresh} />}
-      {account && <>
-        <div className="page-heading account-heading">
-          <div><p className="section-tag">{savings ? 'Savings account' : 'Loan account'}</p><h1>{account.productName}</h1><p className="tabular">{account.accountNo}</p></div>
-          <button className="button secondary" disabled={refreshing} onClick={refresh}><RefreshCw size={16} className={refreshing ? 'spin' : undefined} />{refreshing ? 'Refreshing…' : 'Refresh'}</button>
-        </div>
-        <dl className="surface overview account-overview">
-          <div><dt>{savings ? 'Account balance' : 'Outstanding balance'}</dt><dd><Balance amount={account.balance} currency={account.currency} profile={profile} /></dd></div>
-          <div><dt>Currency</dt><dd>{account.currency || profile.currency}</dd></div>
-          <div><dt>Account status</dt><dd><Status status={account.status} /></dd></div>
-        </dl>
-        {savings && <section className="surface transaction-group" aria-label="Recent transactions">
-          <h2><span className="section-icon"><ArrowDownRight size={18} /></span>Recent transactions</h2>
-          {account.transactions?.length ? <table className="data-table transactions-table">
-            <thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Reference</th><th scope="col" className="numeric">Amount</th></tr></thead>
-            <tbody>{account.transactions.map((transaction) => (
-              <tr key={transaction.id}><td data-label="Date">{transaction.date}</td><td data-label="Type">{transaction.type}</td><td data-label="Reference" className="tabular">{transaction.id}</td><td data-label="Amount" className="numeric"><Balance amount={transaction.amount} currency={account.currency} profile={profile} /></td></tr>
-            ))}</tbody>
-          </table> : <p className="account-empty">{account.transactions ? 'No transactions to display.' : 'Transaction history is unavailable.'}</p>}
-        </section>}
-      </>}
-    </>
-  );
+  const label = savings ? 'Ledger balance' : 'Outstanding balance';
+  const list = account.transactions;
+  const transactions: LedgerRow[] = (list ?? []).map((transaction) => ({
+    id: String(transaction.id), date: transaction.date, type: transaction.type,
+    ref: String(transaction.id), amount: transaction.amount, currency: account.currency,
+  }));
+  const columns: LedgerColumn[] = [
+    { key: 'date', header: 'Date', type: 'date' },
+    { key: 'ref', header: 'Reference', type: 'id' },
+    { key: 'type', header: 'Type' },
+    { key: 'amount', header: 'Amount', list: 'amount', render: (value, row) => <Amount value={value as Account['balance']} currency={row.currency} /> },
+  ];
+  return <>
+    <Section title={savings ? 'Balance' : 'Position'} asOf={readAt} padding={0}>
+      <div className="fabric-figures">
+        <BalanceFigure label={label} value={account.balance} currency={account.currency} />
+      </div>
+    </Section>
+    {savings && <Section title="Recent transactions" count={list?.length} padding={0}>
+      <LedgerTable className="fabric-money-ledger" caption="Recent transactions" columns={columns} rows={transactions} isSelectable={false}
+        empty={{ title: list ? 'No transactions to display' : 'Transaction history is unavailable' }} />
+    </Section>}
+  </>;
 }
 
 function Workspace({ session, url, navigate, onSignedOut }: {
-  session: Session & { user: NonNullable<Session['user']> };
-  url: URL;
-  navigate: Navigate;
-  onSignedOut: () => void;
+  session: StaffSession; url: URL; navigate: Navigate; onSignedOut: () => void;
 }) {
-  const [isSigningOut, setSigningOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<Error>();
   async function signOut() {
     setSigningOut(true);
@@ -346,62 +316,61 @@ function Workspace({ session, url, navigate, onSignedOut }: {
       setSigningOut(false);
     }
   }
-  const match = /^\/clients\/(\d+)(?:\/(savings|loans)\/(\d+))?\/?$/.exec(url.pathname);
-  const index = url.pathname === '/' || url.pathname === '/clients' || url.pathname === '/clients/';
-  const kind = match?.[2] as AccountKind | undefined;
-  return (
-    <div className="workspace">
-      <a className="skip-link" href="#workspace-main">Skip to content</a>
-      <aside className="sidebar" aria-label="Staff navigation">
-        <BankIdentity profile={session.profile} />
-        <nav aria-label="FABCore">
-          <p className="nav-label">FABCore</p>
-          <Link className="nav-link active" aria-current={index ? 'page' : undefined} to="/clients" navigate={navigate}><UsersRound size={19} />Clients</Link>
-        </nav>
-        <div className="sidebar-footer"><span>Powered by <strong>KoreNXT</strong></span>{session.build && <span className="build">{session.build}</span>}</div>
-      </aside>
-      <div className="workspace-body">
-        <header className="topbar">
-          <div className="topbar-path"><Landmark size={17} /><span>FABCore</span><ChevronRight size={15} /><strong>{kind ? (kind === 'savings' ? 'Savings account' : 'Loan account') : match ? 'Client 360' : 'Clients'}</strong></div>
-          <div className="topbar-user">
-            <ModeChip mode={session.mode} />
-            <div className="staff-identity"><span className="staff-icon"><UserRound size={17} /></span><div><strong>{session.user.name}</strong><span>{session.user.role}</span></div></div>
-            <button className="button sign-out" onClick={signOut} disabled={isSigningOut}><LogOut size={16} /><span>{isSigningOut ? 'Signing out…' : 'Sign out'}</span></button>
-          </div>
-        </header>
-        <main className="workspace-main" id="workspace-main" tabIndex={-1}>
-          {session.mode === 'preview' && <p className="preview-banner"><Database size={16} />Preview uses synthetic sample records.</p>}
-          {signOutError && <Failure error={signOutError} />}
-          {index && <Directory initialQuery={url.searchParams.get('q') || ''} navigate={navigate} />}
-          {match && !kind && <ClientView key={match[1]} id={match[1]} profile={session.profile} navigate={navigate} />}
-          {match && kind && <AccountView key={url.pathname} clientId={match[1]} kind={kind} id={match[3]} profile={session.profile} navigate={navigate} />}
-          {!index && !match && <div className="empty-state"><Search size={24} /><h1>Page unavailable</h1><Link className="back-link" to="/clients" navigate={navigate}><ArrowLeft size={16} />Client directory</Link></div>}
-        </main>
-      </div>
-    </div>
-  );
+  const route = /^\/clients\/([1-9]\d*)(?:\/(savings|loans)\/([1-9]\d*))?\/?$/.exec(url.pathname);
+  const directory = /^\/(?:clients\/?)?$/.test(url.pathname);
+  const kind = route?.[2] as AccountKind | undefined;
+  const clientRequest = useRead<ClientRecord>(route && !kind ? `/clients/${route[1]}` : null);
+  const accountRequest = useRead<AccountRecord>(route && kind ? `/clients/${route[1]}/${kind}/${route[3]}` : null);
+  const client = clientRequest.result?.data;
+  const account = accountRequest.result?.data?.account;
+  const accountType = kind === 'savings' ? 'Savings account' : 'Loan account';
+  const title = account?.productName ?? client?.client.displayName ?? (directory ? 'Client directory' : kind ? accountType : route ? 'Client 360' : 'Page unavailable');
+  const status = account?.status ?? client?.client.status;
+  const crumbs = ['FABCore', 'Clients', 'All clients'];
+  if (route) crumbs.push('Client 360');
+  if (kind) crumbs.push(accountType);
+  const meta = account ? [accountType, account.currency ?? session.profile.currency]
+    : client ? [client.client.officeName] : [session.profile.name];
+  const current = kind ? accountRequest : clientRequest;
+  const preview = session.mode === 'preview';
+  return <AppShell
+    portal="clients" nav="clients" portals={portals}
+    onNavigate={() => navigate('/clients')}
+    institution={{ name: session.profile.name }} user={session.user}
+    environment={`${preview ? 'Preview' : 'Synthetic · Connected'} · Powered by KoreNXT`}
+    version={session.build?.slice(0, 12)}
+    crumbs={crumbs} title={title} titleId={account?.accountNo ?? client?.client.accountNo}
+    status={status ? statusProps(status) : undefined} meta={meta}
+    actions={<>
+      {route && <Button label={kind ? 'Client 360' : 'Client directory'} variant="ghost" icon={<Icon icon="kasturi:arrow-left" />} onClick={() => navigate(kind ? `/clients/${route[1]}` : '/clients')} />}
+      {kind && account && <Button label="Refresh" variant="secondary" icon={<Icon icon="kasturi:refresh-cw" />} isLoading={accountRequest.loading} busyLabel="Refreshing…" onClick={accountRequest.refresh} />}
+      <Button label="Sign out" variant="ghost" icon={<Icon icon="kasturi:log-out" />} isLoading={signingOut} busyLabel="Signing out…" onClick={signOut} />
+    </>}
+  >
+    {preview && <Banner status="warning" title="Preview uses synthetic sample records." />}
+    {signOutError && <Failure error={signOutError} />}
+    {directory && <Directory initialQuery={url.searchParams.get('q') ?? ''} navigate={navigate} />}
+    {route && current.result?.error && <Failure error={current.result.error} retry={current.refresh} />}
+    {route && !current.result && <Loading label={kind ? 'Loading account details…' : 'Loading Client 360…'} />}
+    {client && clientRequest.result?.readAt && <ClientDetails record={client} navigate={navigate} readAt={clientRequest.result.readAt} />}
+    {kind && account && accountRequest.result?.readAt && <AccountDetails account={account} kind={kind} readAt={accountRequest.result.readAt} />}
+    {!directory && !route && <Section title="Page unavailable"><RecordLink to="/clients" navigate={navigate}>Client directory</RecordLink></Section>}
+  </AppShell>;
 }
 
 export function App() {
   const { url, navigate } = useRoute();
-  const [revision, setRevision] = useState(0);
-  const initial = useRequest<Session>('/session', revision);
+  const initial = useRead<Session>('/session');
   const [updated, setUpdated] = useState<Session>();
-  const session = updated || initial?.data;
-  useEffect(() => {
-    if (session) {
-      document.documentElement.lang = session.profile.locale;
-      document.title = `${session.profile.name} · KoreNXT Fabric`;
-    }
-  }, [session]);
-  if (!session) return <main className="startup">{initial?.error ? <Failure error={initial.error} retry={() => setRevision((previous) => previous + 1)} /> : <Loading label="Opening staff workspace…" />}</main>;
-  return (
-    <Theme theme={kasturiTheme} mode="light">
-      <TenantProvider className="tenant" locale={session.profile.locale} currency={session.profile.currency} timeZone={session.profile.timeZone} style={tenantStyle(session.profile)}>
+  const session = updated ?? initial.result?.data;
+  const logoReady = useBankTheme(session?.profile);
+  return <Theme theme={kasturiTheme} mode="light">
+    {session ? <TenantProvider locale={session.profile.locale} currency={session.profile.currency} timeZone={session.profile.timeZone} className="fabric-app">
       {session.user
         ? <Workspace session={{ ...session, user: session.user }} url={url} navigate={navigate} onSignedOut={() => { setUpdated({ ...session, user: null }); navigate('/', true); }} />
-        : <SignIn session={session} onSignedIn={(value) => { setUpdated(value); if (url.pathname === '/') navigate('/clients', true); }} />}
-      </TenantProvider>
-    </Theme>
-  );
+        : <SignIn session={session} logoReady={logoReady} onSignedIn={(value) => { setUpdated(value); if (url.pathname === '/') navigate('/clients', true); }} />}
+    </TenantProvider> : <main className="fabric-entry">
+      {initial.result?.error ? <Failure error={initial.result.error} retry={initial.refresh} /> : <Loading label="Opening staff workspace…" />}
+    </main>}
+  </Theme>;
 }
