@@ -27,10 +27,10 @@ This is the maintained operating plan for the all-Studio kit, the FABPay and Apa
 | Gate | Exit evidence |
 | --- | --- |
 | R0 · Baseline and mapping | Remote and served identity reconciled, native comparison and fixtures scoped, and parallel Studio lanes assigned. |
-| R1 · First connected journey | Client 360 and linked accounts, browser deposit and withdrawal for entitled synthetic actors, native outcomes and receipts where qualified, and reconciliation after an uncertain response. |
-| R2 · Native staff and branch | Native staff/admin coverage across client, deposit, lending, teller, accounting, configuration and reporting. Comparable independent Mifos/V4 fixtures, conditional fields and native role denials. |
+| R1 · First connected journey | Client 360 and linked accounts, browser deposit and withdrawal for entitled synthetic actors, native outcomes and receipts where qualified, and reconciliation after an uncertain response. Close the equivalent [R1 gap items](../parity/FABCORE_GAP_REGISTER.csv). |
+| R2 · Native staff and branch | Native staff/admin coverage across client, deposit, lending, teller, accounting, configuration and reporting. Comparable independent Mifos/V4 fixtures, conditional fields and native role denials. Qualify Finance, Reports and Manage Reports using the installed catalogue and authorized outputs. |
 | R3 · Connected Studios and channels | Qualified onboarding, branch/field, integration and case workflows. Synthetic FABPay with native ledger evidence and Apache LOS native origination handoff. Customer web and mobile checks with own-account scope. |
-| R4 · Full frontend acceptance | All seven Studios and shared workspaces meet the documented parity scope. Two synthetic banks, device and role checks, exceptions, reconciliation and owner sign-off. Keep open mandatory rows visible. |
+| R4 · Full frontend acceptance | All seven Studios and shared workspaces meet the documented parity scope. Two synthetic banks, device and role checks, exceptions, reconciliation and owner sign-off. Keep open mandatory rows visible. Review the [FABCore and Philippines scope](../parity/FABCORE_COVERAGE_AUDIT.md#how-the-build-closes-these-gaps) with Finance and Compliance before qualifying that release. |
 | R5 · SaaS Control Centre Tower | After R4 sign-off, qualify tenant provisioning, branding preview and publish, configuration rollback, operational monitoring and release management without crossing bank data boundaries. |
 | R6 · GCP sandbox and distribution | Deploy within the approved GCP project, access, cost and expiry scope with synthetic data and rollback evidence. Treat marketplace and any live services as separately qualified releases. |
 

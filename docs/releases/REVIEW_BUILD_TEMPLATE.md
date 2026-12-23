@@ -11,6 +11,8 @@
 | Served build ID and verified review URL | |
 | Independent QA owner and date | |
 | Known gaps and affected roles | |
+| Applicable [FABCore gap IDs](../parity/FABCORE_GAP_REGISTER.csv), catalogue coverage and native reference | |
+| Philippines profile, period, report qualifier and excluded or blocked items where applicable | |
 | Owner acceptance and rollback reference | |
 
 | Use case and role | Test surface and bank alias | Evidence tier | Expected and observed result | Pass, fail or blocked | Evidence link |

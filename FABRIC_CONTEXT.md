@@ -4,7 +4,7 @@ Use this page to locate the source, design rules, owners and evidence for a V4 c
 
 ## Product scope
 
-V4 is a white-label banking platform for Philippines-first synthetic review. FABCore, FABON, FABAPI, FABLend, FABranch, FAB FLOW and FABPay are the seven primary Studios. Existing shared workspaces are in scope through their owning Studio. Use the [business blueprint](docs/architecture/BUSINESS_BLUEPRINT.md) for Studio and channel responsibilities and the [parity register](docs/parity/STUDIO_REGISTER.md) for fields, actions and acceptance. Client 360 is one journey in this scope.
+V4 is a white-label banking platform for Philippines-first synthetic review. FABCore, FABON, FABAPI, FABLend, FABranch, FAB FLOW and FABPay are the seven primary Studios. Existing shared workspaces are in scope through their owning Studio. Use the [business blueprint](docs/architecture/BUSINESS_BLUEPRINT.md) for Studio and channel responsibilities and the [parity register](docs/parity/STUDIO_REGISTER.md) for fields, actions and acceptance. Client 360 is one journey in this scope. The [FABCore coverage audit](docs/parity/FABCORE_COVERAGE_AUDIT.md) and its gap register track recovery of the earlier native staff breadth, native Reports and Finance, and qualified Philippines reporting.
 
 ## Architecture and design
 

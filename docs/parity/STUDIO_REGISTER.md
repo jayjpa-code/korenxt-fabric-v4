@@ -1,6 +1,6 @@
 # All-Studio parity register
 
-The [seed register](STUDIO_REGISTER.csv) starts with the all-Studio parity kit and includes explicit FABPay work. Seed entries are planned coverage with no implicit pass. Follow the [business blueprint](../architecture/BUSINESS_BLUEPRINT.md) for all seven Studios and shared workspaces. Update this register as each use case is implemented and qualified.
+The [seed register](STUDIO_REGISTER.csv) starts with the all-Studio parity kit and includes explicit FABPay work. Seed entries are planned coverage with no implicit pass. Follow the [business blueprint](../architecture/BUSINESS_BLUEPRINT.md) for all seven Studios and shared workspaces. Update this register as each use case is implemented and qualified. Use the [FABCore coverage audit](FABCORE_COVERAGE_AUDIT.md) and [gap register](FABCORE_GAP_REGISTER.csv) when assigning or closing the native staff, reporting, accounting and BSP rows. Record explicit dispositions for configured reports and for each dated BSP bank applicability decision.
 
 ## Authority and coverage
 

@@ -10,6 +10,8 @@ Verified against public GitHub on 23 December 2026. This is a repository and CI 
 | [Tagged staff review](https://github.com/jayjpa-code/korenxt-fabric-v4/tree/v0.1.1-r1-kasturi) at `d97330ca8308fdc905a6457a4fff9facd3dd0a81` | The exact prior review source. |
 | [Draft PR #2](https://github.com/jayjpa-code/korenxt-fabric-v4/pull/2) at `91b69fc203fc0db802ec67413cb1c743cf66e40a` and [candidate CI](https://github.com/jayjpa-code/korenxt-fabric-v4/actions/runs/51336290246) | The draft adds scoped savings actions. Build/test and preview image checks passed. It remains draft and unmerged. Connected browser posting, native receipt and interrupted-request reconciliation are open acceptance items. |
 
+**23 December follow-up.** Draft PR #2 advanced to `8a02f81349a3954c1d1ba8471fd18d02c4678678`. Its update reports a connected synthetic browser deposit with native transaction, journal and actor evidence. [CI](https://github.com/jayjpa-code/korenxt-fabric-v4/actions/runs/51381511627) passed. The draft's binding ledger still marks connected evidence pending. The native PDF receipt and separate connected withdrawal, pending approval and interrupted-response checks remain open. See the [FABCore audit](../parity/FABCORE_COVERAGE_AUDIT.md#what-the-reviewed-builds-cover).
+
 ## Candidate and promotion rules
 
 1. Use the existing public GitHub Free project. Before reporting each distinct reviewable candidate, push a sanitized, atomic commit, update its PR and verify the exact remote SHA. Keep developer work and failed candidates on their branches.
