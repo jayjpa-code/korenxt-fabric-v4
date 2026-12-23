@@ -1,5 +1,6 @@
 export type Mode = 'preview' | 'connected';
 export type AccountKind = 'savings' | 'loans';
+export type SavingsAction = 'deposit' | 'withdrawal';
 
 export interface BankProfile {
   id: string;
@@ -14,6 +15,7 @@ export interface BankProfile {
 export interface StaffUser {
   name: string;
   role: string;
+  savingsActions?: SavingsAction[];
 }
 
 export interface Session {
@@ -33,6 +35,7 @@ export interface Client {
 
 export interface Transaction {
   id: number;
+  paymentTypeId?: number;
   date: string;
   type: string;
   amount: string | number | null;

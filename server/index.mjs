@@ -3,9 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ApiError, createNativeClient } from './fineract.mjs';
+import { ApiError, createNativeClient, isSavingsAction } from './fineract.mjs';
 import { createPreviewClient } from './preview.mjs';
 import { profiles } from './profiles.mjs';
+import { parseSavingsIdempotencyKey, parseSavingsTransaction } from './savings.mjs';
 
 const COOKIE = 'fabric_staff';
 const SESSION_TTL = 30 * 60 * 1000;
@@ -41,7 +42,11 @@ export async function createApp({
   const sessions = new Map();
 
   function session(actor) {
-    const user = actor ? { name: actor.name, role: actor.role } : null;
+    const user = actor ? {
+      name: actor.name,
+      role: actor.role,
+      ...(mode === 'connected' && { savingsActions: actor.savingsActions ?? [] }),
+    } : null;
     return { mode, profile, build, user };
   }
 
@@ -102,6 +107,31 @@ export async function createApp({
 
       if (url.pathname.startsWith('/api/')) {
         if (!signedIn) throw new ApiError(401, 'Sign in to continue.');
+        const savingsRoute = /^\/api\/clients\/([1-9]\d*)\/savings\/([1-9]\d*)\/transactions(\/template)?$/.exec(url.pathname);
+        if (savingsRoute) {
+          const [, clientId, accountId, template] = savingsRoute;
+          if (mode !== 'connected' || req.method !== (template ? 'GET' : 'POST')) {
+            throw new ApiError(405, 'This savings action is unavailable in this mode or with this method.');
+          }
+          const command = url.searchParams.get('command');
+          if (url.searchParams.size !== 1 || !isSavingsAction(command)) {
+            throw new ApiError(400, 'Select a supported savings transaction command.');
+          }
+          if (!template && req.headers.origin !== origin) {
+            throw new ApiError(403, 'Submit banking actions from the signed-in review origin.');
+          }
+          if (!signedIn.savingsActions?.includes(command)) {
+            throw new ApiError(403, 'Your Fineract role has not granted this savings action.');
+          }
+          const client = asId(clientId);
+          const account = asId(accountId);
+          if (template) {
+            return sendJson(res, 200, await core.savingsTransactionTemplate(client, account, signedIn));
+          }
+          const key = parseSavingsIdempotencyKey(req.headers['idempotency-key']);
+          const transaction = parseSavingsTransaction(await readJson(req, 'savings transaction'));
+          return sendJson(res, 200, await core.savingsTransaction(client, account, command, transaction, key, signedIn));
+        }
         if (req.method !== 'GET') throw new ApiError(405, 'This review supports read-only banking access.');
         if (url.pathname === '/api/clients') {
           const query = (url.searchParams.get('q') ?? '').trim();
@@ -151,7 +181,7 @@ function sessionCookie(value, maxAge) {
   return `${COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Strict`;
 }
 
-async function readJson(req) {
+async function readJson(req, label = 'sign-in') {
   if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
     throw new ApiError(415, 'Send the request as JSON.');
   }
@@ -159,13 +189,13 @@ async function readJson(req) {
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 4096) throw new ApiError(413, 'The sign-in request is too large.');
+    if (size > 4096) throw new ApiError(413, `The ${label} request is too large.`);
     chunks.push(chunk);
   }
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch {
-    throw new ApiError(400, 'The sign-in request is invalid.');
+    throw new ApiError(400, `The ${label} request is invalid.`);
   }
 }
 

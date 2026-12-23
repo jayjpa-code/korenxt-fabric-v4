@@ -13,6 +13,15 @@ const nativeErrors = {
 };
 
 const MONEY_FIELDS = new Set(['accountBalance', 'totalOutstanding', 'amount']);
+const savingsPermissions = {
+  deposit: 'DEPOSIT_SAVINGSACCOUNT',
+  withdrawal: 'WITHDRAWAL_SAVINGSACCOUNT',
+};
+const reconciliationMessage = 'Fineract did not confirm a definitive outcome. Reconcile the account activity or pending approvals before another submission.';
+
+export function isSavingsAction(value) {
+  return Object.hasOwn(savingsPermissions, value);
+}
 
 export function createNativeClient(baseUrl, tenant) {
   const base = new URL(baseUrl.endsWith('/') ? baseUrl : baseUrl + '/');
@@ -20,7 +29,7 @@ export function createNativeClient(baseUrl, tenant) {
     throw new Error('FINERACT_BASE_URL must be an HTTP(S) API base URL without credentials.');
   }
 
-  async function request(path, { authorization, body } = {}) {
+  async function request(path, { authorization, body, idempotencyKey } = {}) {
     let response;
     try {
       response = await fetch(new URL(path, base), {
@@ -30,17 +39,36 @@ export function createNativeClient(baseUrl, tenant) {
           'Fineract-Platform-TenantId': tenant,
           ...(body && { 'Content-Type': 'application/json' }),
           ...(authorization && { Authorization: authorization }),
+          // FINERACT_IDEMPOTENCY_KEY_HEADER_NAME defaults to this spelling in 1.16.1.
+          ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }),
         },
         body: body && JSON.stringify(body),
         redirect: 'error',
         signal: AbortSignal.timeout(8000),
       });
     } catch {
-      throw new ApiError(503, 'The Fineract service is temporarily unavailable.');
+      throw new ApiError(503, idempotencyKey ? reconciliationMessage : 'The Fineract service is temporarily unavailable.');
     }
 
     if (!response.ok) {
-      await response.body?.cancel();
+      if (idempotencyKey && response.status === 403) {
+        const failure = await response.json().catch(() => null);
+        const pending = Array.isArray(failure?.errors) && failure.errors.some(error => (
+          error?.userMessageGlobalisationCode === 'error.msg.maker.checker.duplicate.pending.submission'
+        ));
+        if (pending) throw new ApiError(409, reconciliationMessage);
+        throw new ApiError(403, 'Fineract refused this transaction for the current staff actor or account.');
+      }
+      await response.body?.cancel().catch(() => {});
+      if (idempotencyKey) {
+        if (response.status === 400 || response.status === 422) {
+          throw new ApiError(response.status, 'Fineract rejected this savings transaction. Check the transaction details and applicable bank rules.');
+        }
+        if ([409, 425].includes(response.status)) throw new ApiError(409, reconciliationMessage);
+        if (![401, 404].includes(response.status)) {
+          throw new ApiError(502, reconciliationMessage);
+        }
+      }
       if (path === 'authentication') {
         if (response.status === 400 || response.status === 401) {
           throw new ApiError(401, 'Fineract could not verify that username and password.');
@@ -58,7 +86,7 @@ export function createNativeClient(baseUrl, tenant) {
         return MONEY_FIELDS.has(key) && typeof value === 'number' ? context.source : value;
       });
     } catch {
-      throw new ApiError(502, 'Fineract returned an unreadable response.');
+      throw new ApiError(502, idempotencyKey ? reconciliationMessage : 'Fineract returned an unreadable response.');
     }
   }
 
@@ -71,10 +99,14 @@ export function createNativeClient(baseUrl, tenant) {
     if (!identity.authenticated || !identity.base64EncodedAuthenticationKey || identity.twoFactorAuthenticationRequired) {
       throw new ApiError(401, 'Fineract did not establish a staff session.');
     }
+    const permissions = new Set(Array.isArray(identity.permissions) ? identity.permissions : []);
     return {
       name: identity.staffDisplayName || identity.username,
       role: identity.roles?.map(role => role.name).join(', ') || 'Staff',
       authorization: 'Basic ' + identity.base64EncodedAuthenticationKey,
+      savingsActions: Object.keys(savingsPermissions).filter(action => (
+        permissions.has('ALL_FUNCTIONS') || permissions.has(savingsPermissions[action])
+      )),
     };
   }
 
@@ -119,22 +151,70 @@ export function createNativeClient(baseUrl, tenant) {
     };
   }
 
-  async function account(clientId, kind, accountId, actor) {
+  async function linkedAccountPath(clientId, kind, accountId, actor) {
     const { accounts } = await clientAccounts(clientId, actor);
     const entries = kind === 'savings' ? accounts.savingsAccounts : accounts.loanAccounts;
     if (!entries?.some(item => item.id === accountId)) {
       throw new ApiError(404, 'This account is unavailable for the selected client.');
     }
-    const path = accountPath(kind, accountId);
+    return accountPath(kind, accountId);
+  }
+
+  async function account(clientId, kind, accountId, actor) {
+    const path = await linkedAccountPath(clientId, kind, accountId, actor);
     const nativeAccount = await read(kind === 'savings' ? path + '?associations=transactions' : path, actor);
     return { account: accountView(nativeAccount, kind), kind };
   }
 
-  return { signIn, search, detail, account };
+  async function savingsTransactionTemplate(clientId, accountId, actor) {
+    const path = await linkedAccountPath(clientId, 'savings', accountId, actor);
+    const template = await read(`${path}/transactions/template`, actor);
+    if (!template || typeof template !== 'object' || Array.isArray(template)) {
+      throw new ApiError(502, 'Fineract returned an unreadable savings transaction template.');
+    }
+    return {
+      transactionDate: nativeDate(template.date ?? template.transactionDate),
+      currency: typeof template.currency?.code === 'string' ? template.currency.code : null,
+      paymentTypeOptions: (Array.isArray(template.paymentTypeOptions) ? template.paymentTypeOptions : [])
+        .filter(option => isNativeId(option?.id) && typeof option?.name === 'string')
+        .map(({ id, name }) => ({ id, name })),
+    };
+  }
+
+  async function savingsTransaction(clientId, accountId, command, body, idempotencyKey, actor) {
+    const path = await linkedAccountPath(clientId, 'savings', accountId, actor);
+    const result = await request(`${path}/transactions?command=${command}`, {
+      authorization: actor.authorization,
+      idempotencyKey,
+      body: { ...body, locale: 'en', dateFormat: 'yyyy-MM-dd' },
+    });
+    // A maker-checker response can carry an entity ID even though no transaction posted.
+    const resourceId = result?.rollbackTransaction !== true && isNativeId(result?.resourceId) ? result.resourceId : null;
+    const commandId = isNativeId(result?.commandId) ? result.commandId : null;
+    if (resourceId === null && commandId === null) {
+      throw new ApiError(502, reconciliationMessage);
+    }
+    return { resourceId, commandId };
+  }
+
+  return { signIn, search, detail, account, savingsTransactionTemplate, savingsTransaction };
 }
 
 function accountPath(kind, id) {
   return (kind === 'savings' ? 'savingsaccounts/' : 'loans/') + id;
+}
+
+function isNativeId(value) {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+function nativeDate(value) {
+  const candidate = Array.isArray(value) && value.length === 3 && value.every(Number.isInteger)
+    ? value.map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0')).join('-')
+    : value;
+  if (typeof candidate !== 'string' || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(candidate)) return null;
+  const date = new Date(`${candidate}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === candidate ? candidate : null;
 }
 
 function clientView(client) {
@@ -164,6 +244,9 @@ function accountView(account, kind) {
           : transaction.date,
         type: transaction.transactionType?.value ?? transaction.type?.value ?? 'Transaction',
         amount: transaction.amount,
+        ...(savings && isNativeId(transaction.paymentDetailData?.paymentType?.id) && {
+          paymentTypeId: transaction.paymentDetailData.paymentType.id,
+        }),
       })),
     }),
   };

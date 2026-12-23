@@ -9,7 +9,7 @@
   },
   "packageManager": "pnpm@11.25.0",
   "scripts": {
-    "build": "tsc -p web/tsconfig.json && vite build web --outDir ../dist --emptyOutDir",
+    "build": "node web/verify-kasturi.mjs && tsc -p web/tsconfig.json && vite build web --outDir ../dist --emptyOutDir",
     "start": "node server/index.mjs",
     "test": "node --test server/*.test.mjs"
   },

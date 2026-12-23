@@ -25,3 +25,48 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - run: pnpm test
+
+  shipped-web:
+    name: Check shipped Kasturi web image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build and verify the actual preview image
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="fabric-v4-web:ci"
+          docker build --tag "$image" .
+          container="$(docker run --detach --rm --env APP_MODE=preview --env V4_BUILD="$GITHUB_SHA" "$image")"
+          trap 'docker stop "$container" >/dev/null' EXIT
+          docker exec --interactive "$container" node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import { setTimeout } from 'node:timers/promises';
+
+          const origin = 'http://127.0.0.1:3000';
+          let health;
+          for (let attempt = 0; attempt < 20; attempt++) {
+            const response = await fetch(origin + '/healthz').catch(() => null);
+            if (response?.ok) {
+              health = await response.json();
+              break;
+            }
+            await setTimeout(500);
+          }
+          assert.deepEqual(health, { status: 'ok', mode: 'preview', build: process.env.V4_BUILD });
+          const page = await fetch(origin);
+          assert.equal(page.status, 200);
+          const html = await page.text();
+          assert.match(html, /data-astryx-theme="kasturi"/);
+          const asset = html.match(/<link[^>]*href="(\/assets\/[^"]+\.css)"/)?.[1];
+          assert.ok(asset, 'The production entrypoint must reference a compiled stylesheet');
+          const response = await fetch(origin + asset);
+          assert.equal(response.status, 200);
+          const css = await response.text();
+          assert.match(css, /\.kasturi-shell\b/);
+          assert.match(css, /--fabric-primary\b/);
+          assert.match(css, /IBM Plex Sans/);
+          JS
