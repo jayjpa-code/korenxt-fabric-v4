@@ -1,0 +1,97 @@
+name: korenxt-fabric-v4
+
+services:
+  db:
+    image: postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15
+    environment:
+      POSTGRES_USER: bootstrap
+      POSTGRES_PASSWORD: ${V4_DB_ADMIN_PASSWORD:?Set V4_DB_ADMIN_PASSWORD in the local runtime environment}
+      POSTGRES_DB: postgres
+      V4_DB_PASSWORD: ${V4_DB_PASSWORD:?Set V4_DB_PASSWORD in the local runtime environment}
+    healthcheck:
+      test: [CMD-SHELL, 'PGPASSWORD="$${V4_DB_PASSWORD}" psql -X -h 127.0.0.1 -U fineract -d fineract_tenants -tAc "SELECT 1"']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - bank-a-postgres:/var/lib/postgresql
+      - type: bind
+        source: ./ops/create-databases.sql
+        target: /docker-entrypoint-initdb.d/20-create-databases.sql
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [storage]
+
+  fineract:
+    image: apache/fineract:1.16.1@sha256:697eb36d4ff4f5b7c3b86766c03303cb4ebd1bf35611e3a390297f3af84bac60
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      FINERACT_SERVER_PORT: "8080"
+      FINERACT_SERVER_SSL_ENABLED: "false"
+      FINERACT_HIKARI_DRIVER_SOURCE_CLASS_NAME: org.postgresql.Driver
+      FINERACT_HIKARI_JDBC_URL: jdbc:postgresql://db:5432/fineract_tenants
+      FINERACT_HIKARI_USERNAME: fineract
+      FINERACT_HIKARI_PASSWORD: ${V4_DB_PASSWORD:?Set V4_DB_PASSWORD in the local runtime environment}
+      FINERACT_DEFAULT_TENANTDB_HOSTNAME: db
+      FINERACT_DEFAULT_TENANTDB_PORT: "5432"
+      FINERACT_DEFAULT_TENANTDB_UID: fineract
+      FINERACT_DEFAULT_TENANTDB_PWD: ${V4_DB_PASSWORD:?Set V4_DB_PASSWORD in the local runtime environment}
+      FINERACT_DEFAULT_TENANTDB_IDENTIFIER: default
+      FINERACT_DEFAULT_TENANTDB_NAME: fineract_default
+      FINERACT_DEFAULT_TENANTDB_DESCRIPTION: KoreNXT Fabric V4 Bank A synthetic
+      FINERACT_DEFAULT_TENANTDB_TIMEZONE: Asia/Manila
+      FINERACT_DEFAULT_TENANTDB_MASTER_PASSWORD: ${V4_TENANT_MASTER_PASSWORD:?Set V4_TENANT_MASTER_PASSWORD in the local runtime environment}
+      FINERACT_DEFAULT_MASTER_PASSWORD: ${V4_TENANT_MASTER_PASSWORD:?Set V4_TENANT_MASTER_PASSWORD in the local runtime environment}
+      JAVA_TOOL_OPTIONS: -Xms256m -Xmx1g
+    healthcheck:
+      test: [CMD-SHELL, 'wget -qO- http://127.0.0.1:8080/fineract-provider/actuator/health | grep -q ''"status":"UP"''']
+      start_period: 3m
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks: [core, storage]
+
+  web:
+    build:
+      context: .
+    init: true
+    depends_on:
+      fineract:
+        condition: service_healthy
+    environment:
+      PORT: "3000"
+      APP_MODE: connected
+      BANK_PROFILE: bank-a
+      V4_BUILD: ${V4_BUILD:-0.1.0-r1-read}
+      FINERACT_BASE_URL: http://fineract:8080/fineract-provider/api/v1
+      FINERACT_TENANT_ID: default
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/healthz').then(r => { if (!r.ok) process.exitCode = 1 })"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    ports:
+      - 127.0.0.1:47000:3000
+    networks: [edge, core]
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: ${V4_EDGE_SUBNET:-10.249.77.0/28}
+  core:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${V4_CORE_SUBNET:-10.249.77.16/28}
+  storage:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${V4_STORAGE_SUBNET:-10.249.77.32/28}
+
+volumes:
+  bank-a-postgres:

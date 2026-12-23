@@ -1,0 +1,11 @@
+services:
+  web:
+    environment:
+      V4_BRAND_LOGO_PATH: /run/fabric-brand/logo.webp
+    volumes:
+      - type: bind
+        source: ${V4_OWNER_LOGO_PATH:?Set V4_OWNER_LOGO_PATH to the local owner asset}
+        target: /run/fabric-brand/logo.webp
+        read_only: true
+        bind:
+          create_host_path: false

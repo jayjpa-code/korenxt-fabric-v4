@@ -1,0 +1,10 @@
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!web/
+!web/**
+!server/
+!server/**
+!scripts/
+!scripts/**

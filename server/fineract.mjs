@@ -1,0 +1,170 @@
+export class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const nativeErrors = {
+  401: 'Your Fineract session has expired. Sign in to continue.',
+  403: 'Your Fineract role does not have access to this record.',
+  404: 'Fineract could not find this record.',
+  429: 'Too many requests. Try again shortly.',
+};
+
+const MONEY_FIELDS = new Set(['accountBalance', 'totalOutstanding', 'amount']);
+
+export function createNativeClient(baseUrl, tenant) {
+  const base = new URL(baseUrl.endsWith('/') ? baseUrl : baseUrl + '/');
+  if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) {
+    throw new Error('FINERACT_BASE_URL must be an HTTP(S) API base URL without credentials.');
+  }
+
+  async function request(path, { authorization, body } = {}) {
+    let response;
+    try {
+      response = await fetch(new URL(path, base), {
+        method: body ? 'POST' : 'GET',
+        headers: {
+          Accept: 'application/json',
+          'Fineract-Platform-TenantId': tenant,
+          ...(body && { 'Content-Type': 'application/json' }),
+          ...(authorization && { Authorization: authorization }),
+        },
+        body: body && JSON.stringify(body),
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch {
+      throw new ApiError(503, 'The Fineract service is temporarily unavailable.');
+    }
+
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (path === 'authentication') {
+        if (response.status === 400 || response.status === 401) {
+          throw new ApiError(401, 'Fineract could not verify that username and password.');
+        }
+        if (response.status === 403) {
+          throw new ApiError(403, 'Fineract requires an account update before you can sign in.');
+        }
+      }
+      throw new ApiError(nativeErrors[response.status] ? response.status : 502,
+        nativeErrors[response.status] ?? 'Fineract returned an unexpected response.');
+    }
+
+    try {
+      return JSON.parse(await response.text(), (key, value, context) => {
+        return MONEY_FIELDS.has(key) && typeof value === 'number' ? context.source : value;
+      });
+    } catch {
+      throw new ApiError(502, 'Fineract returned an unreadable response.');
+    }
+  }
+
+  function read(path, actor) {
+    return request(path, { authorization: actor.authorization });
+  }
+
+  async function signIn(credentials) {
+    const identity = await request('authentication', { body: credentials });
+    if (!identity.authenticated || !identity.base64EncodedAuthenticationKey || identity.twoFactorAuthenticationRequired) {
+      throw new ApiError(401, 'Fineract did not establish a staff session.');
+    }
+    return {
+      name: identity.staffDisplayName || identity.username,
+      role: identity.roles?.map(role => role.name).join(', ') || 'Staff',
+      authorization: 'Basic ' + identity.base64EncodedAuthenticationKey,
+    };
+  }
+
+  async function search(query, actor) {
+    const params = new URLSearchParams({ limit: '50', orderBy: 'displayName', sortOrder: 'ASC' });
+    if (query) params.set('displayName', query);
+    const clients = await read('clients?' + params, actor);
+    return (Array.isArray(clients) ? clients : clients.pageItems).map(clientView);
+  }
+
+  async function clientAccounts(clientId, actor) {
+    const [client, accounts] = await Promise.all([
+      read('clients/' + clientId, actor),
+      read('clients/' + clientId + '/accounts', actor),
+    ]);
+    return { client: clientView(client), accounts };
+  }
+
+  async function detail(clientId, actor) {
+    const { client, accounts } = await clientAccounts(clientId, actor);
+    const visibleAccounts = async (kind, entries) => {
+      const results = await Promise.all(entries.map(async ({ id }) => {
+        try {
+          return accountView(await read(accountPath(kind, id), actor), kind);
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 403) return null;
+          throw error;
+        }
+      }));
+      return { accounts: results.filter(account => account !== null), restricted: results.includes(null) };
+    };
+
+    const [savings, loans] = await Promise.all([
+      visibleAccounts('savings', accounts.savingsAccounts ?? []),
+      visibleAccounts('loans', accounts.loanAccounts ?? []),
+    ]);
+    return {
+      client,
+      savings: savings.accounts,
+      loans: loans.accounts,
+      restricted: { savings: savings.restricted, loans: loans.restricted },
+    };
+  }
+
+  async function account(clientId, kind, accountId, actor) {
+    const { accounts } = await clientAccounts(clientId, actor);
+    const entries = kind === 'savings' ? accounts.savingsAccounts : accounts.loanAccounts;
+    if (!entries?.some(item => item.id === accountId)) {
+      throw new ApiError(404, 'This account is unavailable for the selected client.');
+    }
+    const path = accountPath(kind, accountId);
+    const nativeAccount = await read(kind === 'savings' ? path + '?associations=transactions' : path, actor);
+    return { account: accountView(nativeAccount, kind), kind };
+  }
+
+  return { signIn, search, detail, account };
+}
+
+function accountPath(kind, id) {
+  return (kind === 'savings' ? 'savingsaccounts/' : 'loans/') + id;
+}
+
+function clientView(client) {
+  return {
+    id: client.id,
+    displayName: client.displayName,
+    accountNo: client.accountNo,
+    officeName: client.officeName,
+    status: client.status?.value ?? 'Unknown',
+  };
+}
+
+function accountView(account, kind) {
+  const savings = kind === 'savings';
+  return {
+    id: account.id,
+    accountNo: account.accountNo,
+    productName: savings ? account.savingsProductName : account.loanProductName,
+    status: account.status?.value ?? 'Unknown',
+    balance: (savings ? account.summary?.accountBalance : account.summary?.totalOutstanding) ?? null,
+    currency: account.currency?.code ?? null,
+    ...(Array.isArray(account.transactions) && {
+      transactions: account.transactions.filter(transaction => !transaction.reversed).map(transaction => ({
+        id: transaction.id,
+        date: Array.isArray(transaction.date)
+          ? transaction.date.map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0')).join('-')
+          : transaction.date,
+        type: transaction.transactionType?.value ?? transaction.type?.value ?? 'Transaction',
+        amount: transaction.amount,
+      })),
+    }),
+  };
+}

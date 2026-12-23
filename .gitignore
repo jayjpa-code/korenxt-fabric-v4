@@ -1,0 +1,17 @@
+/.codex/
+/dist/
+/node_modules/
+/owner_assets/
+/private/
+/secrets/
+/.local/
+/playwright-report/
+/test-results/
+/.pnpm-store/
+.DS_Store
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log

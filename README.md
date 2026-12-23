@@ -1,0 +1,45 @@
+# KoreNXT Fabric V4
+
+KoreNXT Fabric V4 is a staff workspace for synthetic banking review. The first connected FABCore journey covers staff sign-in, client search, Client 360 and linked savings and loan details. Apache Fineract owns the native identities, permissions, balances and transaction history.
+
+## Local review
+
+The Docker profile starts a new project called `korenxt-fabric-v4`. It publishes the review app at [127.0.0.1:47000](http://127.0.0.1:47000) and keeps Fineract and PostgreSQL on internal networks. The local review uses HTTP on loopback and synthetic records. The application does not expose a native API proxy or post financial transactions.
+
+Create a local Compose env file outside the checkout with independent random values for `V4_DB_ADMIN_PASSWORD`, `V4_DB_PASSWORD` and `V4_TENANT_MASTER_PASSWORD`. Keep it readable only by its owner. Check the Compose project name and port against any existing local projects before starting.
+
+```sh
+docker compose --env-file /path/to/v4-local.env up -d --build
+docker compose --env-file /path/to/v4-local.env ps
+```
+
+After Fineract is healthy, prepare a private JSON file with the isolated tenant's `adminUsername` and `adminPassword`, plus independent passwords of at least 16 characters in `staffPassword`, `restrictedPassword` and `tellerPassword`. Provision the synthetic records with the native API:
+
+```sh
+docker compose --env-file /path/to/v4-local.env exec -T web node scripts/seed.mjs < /path/to/v4-seed.json
+```
+
+Sign in with `v4-review-staff` and the configured staff password, then find Maya Santos to review the linked accounts. The role `v4-review-restricted` can read the client and should receive a denial on account detail. Keep the credential file and the seed output outside public Git.
+
+For an authorized owner logo, set `V4_OWNER_LOGO_PATH` to an absolute local WebP file and add `-f compose.yaml -f ops/review-brand.compose.yaml` to the Compose commands. Profile settings default to PHP, en-PH and Asia/Manila. Staff credentials are provisioned in the isolated Fineract instance and distributed through a local channel.
+
+To pause the review and retain V4 records, use the same project settings with `docker compose --env-file /path/to/v4-local.env stop`. The prior running projects can stay up while V4 runs.
+
+## Development
+
+Use Node 24 and pnpm 11.25.0.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test
+pnpm run build
+APP_MODE=preview APP_PORT=47001 pnpm start
+```
+
+Preview mode is labelled in the UI and uses sample records. It provides a fixture experience without Fineract. Connected mode uses native Fineract authentication and enforces access through the actor's own credentials. The backend keeps those credentials in an expiring, in-memory session and returns only public session metadata.
+
+## Provenance
+
+- Apache Fineract 1.16.1 runs from the official image pinned in Compose. Source revision [c643dab](https://github.com/apache/fineract/commit/c643dab306fe29798951591ce825fd5e5272923e).
+- Kasturi 0.2.0 comes from the pinned [upstream repository and build](web/vendor/README.md).
+- Original Fabric source uses the [Apache License 2.0](LICENSE).

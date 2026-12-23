@@ -1,0 +1,81 @@
+export type Mode = 'preview' | 'connected';
+export type AccountKind = 'savings' | 'loans';
+
+export interface BankProfile {
+  id: string;
+  name: string;
+  locale: string;
+  currency: string;
+  timeZone: string;
+  logoAvailable?: boolean;
+  appearance?: { primary?: string; interactive?: string; canvas?: string };
+}
+
+export interface StaffUser {
+  name: string;
+  role: string;
+}
+
+export interface Session {
+  mode: Mode;
+  profile: BankProfile;
+  user: StaffUser | null;
+  build?: string;
+}
+
+export interface Client {
+  id: number;
+  displayName: string;
+  accountNo: string;
+  officeName: string;
+  status: string;
+}
+
+export interface Transaction {
+  id: number;
+  date: string;
+  type: string;
+  amount: string | number | null;
+}
+
+export interface Account {
+  id: number;
+  accountNo: string;
+  productName: string;
+  status: string;
+  balance: string | number | null;
+  currency?: string;
+  transactions?: Transaction[];
+}
+
+export interface ClientRecord {
+  client: Client;
+  savings: Account[];
+  loans: Account[];
+  restricted?: { savings: boolean; loans: boolean };
+}
+
+export interface AccountRecord {
+  account: Account;
+  kind: AccountKind;
+}
+
+export class RequestError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+export async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    ...options,
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json', ...options?.headers },
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new RequestError(response.status, data?.message || 'The request could not be completed.');
+  }
+  if (response.status === 204) return undefined as T;
+  return response.json();
+}
