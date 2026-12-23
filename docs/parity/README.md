@@ -50,3 +50,5 @@ The [refreshed public repository census](upstream-census.csv) observed 282 repos
 [Staff template declarations](staff-template-declarations.csv) indexes explicit control, model, action, permission, validation, tab and table column signals from the exact staff reference. Code-generated fields, inherited role conditions, dynamic runtime products/forms, route overrides, omitted signals, and repeated occurrences require individual disposition. This index establishes source traceability and no additional connected acceptance.
 
 Read [the first staff savings field map](staff-savings-fields.csv) and [verified isolated workflow notes](staff-savings-evidence.md). Dedicated source and runtime prerequisites are recorded for [FABPay](payment-hub-qualification.md) and [FABLend](apache-los-qualification.md).
+
+Read the role and transport qualification notes for [FABON](customer-qualification.md), [FABranch](field-qualification.md) and [FAB FLOW](workflow-qualification.md). The [engineering wave record](engineering-wave-evidence.md) distinguishes built source, connected proof and outstanding acceptance by Studio and channel.

@@ -1,0 +1,32 @@
+# Seven-Studio engineering wave evidence
+
+R1 has bounded connected evidence from independently seeded synthetic staff banks. R2 has a staff General candidate and an installed contract comparison. The remaining Studio and shared workspace capabilities still require field, authority and runtime qualification. The accepted owner review remains at [v0.1.1-r1-kasturi](https://github.com/jayjpa-code/korenxt-fabric-v4/tree/v0.1.1-r1-kasturi), source `d97330ca8308fdc905a6457a4fff9facd3dd0a81`. The engineering PRs below are drafts.
+
+| Studio | Role and channel | Observed evidence | Open qualification |
+| --- | --- | --- | --- |
+| FABCore | Staff reader and teller on desktop and responsive staff | Connected Client 360, linked accounts, and isolated savings deposit readback with native transaction, balance, journal and audit. R2 General read-only candidate has scoped positive and negative proof. | Other native staff and admin screens and actions, populated General variants, matched historical staff reference, withdrawal, maker-checker and a native receipt. |
+| FABON | Customer web and mobile | [Pinned mobile and separate BFF evidence](customer-qualification.md) includes 13 installed read contract matches and a pinned build with 883 no-services unit tests. Two private synthetic customers completed identity binding and step-up login, read their own savings and loan, and were denied each other’s accounts. | Exact summary balances, second bank, V4 customer route and Kasturi render, broader product and service states, and approved onboarding. |
+| FABAPI | Integration operator and scoped staff calls | Reviewed the installed contract against eight approved bindings. Seven distinct method/path pairs matched, including the shared write path for separate deposit and withdrawal commands. The report tool passed six targeted checks. Staff native and V4 role and bank denials have separate runtime evidence. | Operator catalogue, channel control, diagnostics, per-operation payload and actor semantics and bank-scoped durable intent. |
+| FABLend | Loan officer, checker and customer applicant | [Pinned LOS build](apache-los-qualification.md) passed 365 offline unit tests. Independent synthetic native readback confirmed that Fineract 1.16.1 returns a numeric net disbursal amount and the pinned LOS completion check requires null. | Supported connected adapter behavior, separate approved bank instances, full role flow and matched native schedule, transaction and journal. |
+| FABranch | Assigned field actor, branch and teller staff | [Pinned field UI and installed collection/teller contracts](field-qualification.md) are mapped. The inspected direct native record reads enforce office scope. | Trusted field assignment and revocation, teller cash scope, visits, NXTFlow, and related connected cash and native handoff evidence. |
+| FAB FLOW | Assigned operator and separate native maker/checker | [Pinned coordination and installed maker-checker source](workflow-qualification.md) identified process-specific queues and native approval interfaces. | A qualified coordination contract with request-bound actor, bank, office and case scope, claim/history and durable recovery. |
+| FABPay | Payment initiator, operator, checker and reconciler | [Pinned Payment Hub v2 topology candidate and native transfer contract](payment-hub-qualification.md) have source evidence. | Matching synthetic scheme image, actual AMS worker, authorized native posting and correlation, operator and settlement reconciliation. |
+| Shared workspaces | Product, configuration, channel, evidence, compliance and reporting operators | Base register and scoped authority maps are available. The two independent staff bank profiles and opposing bank-session denials have isolated proof. | Complete per-role and per-channel scope and evidence, including configured reports, documents and conditional integrations. |
+
+## R2 Client General
+
+Draft [PR #5](https://github.com/jayjpa-code/korenxt-fabric-v4/pull/5) at `527eca02186c8ca2639a1f7dbacfb113aa3ad7ed` passed [CI](https://github.com/jayjpa-code/korenxt-fabric-v4/actions/runs/51384438024). The isolated production image had local image ID `sha256:48919fc3173d45b4b04b296f686919ea940e9d11dc21f280302e78d90c9d5cfd`.
+
+The new tab uses the authorized native client detail through the existing scoped read. The genuine Kasturi AppShell mounted on desktop Chromium and 360-pixel mobile WebKit. The tested member displayed Office, Client, External Id, Activation Date, Staff, Mobile Number and Email in native order. Staff showed Unassigned. Member Of and Client Type were absent with no values in the native fixture. Repeat with populated group, staff and client type. Tab selection and return to the existing Client 360 were verified. The existing linked accounts and search contracts remain separate from the General projection.
+
+An actor with office read but without the native client permission received a scoped denial from native Fineract and V4. A request without a session was denied by V4. Keep document and related tabs in their own permission and field cases. The current row remains partial.
+
+## Installed FABAPI comparison
+
+Draft [PR #6](https://github.com/jayjpa-code/korenxt-fabric-v4/pull/6) at `c1060b6f42958d70b7809d3727b862ec50862734` passed [CI](https://github.com/jayjpa-code/korenxt-fabric-v4/actions/runs/51384451315). The exact 1.16.1 installed native OpenAPI advertised 603 paths and 968 declared methods. The comparison matched eight existing approved bindings across seven native operations and distinguished the two savings write commands. This operation inventory measures the available contract comparison. Approved use still requires matching native roles, inputs and outcomes.
+
+## Acceptance scope
+
+The owner supplied the business requirements for the original six Studios, and the subsequent explicit scope adds FABPay as a seventh. The private requirement crosswalk connects each baseline Studio requirement to the delivery register. Review the ten outcome anchors through all applicable roles, channels and financial or evidence effects. The staff tests provide partial isolation and recovery evidence. Full cross-Studio acceptance remains open.
+
+Business requirements, bank review decisions and detailed runtime evidence stay in the owner workspace. Their use as delivery inputs preserves the existing phase gates for bank acceptance, owner promotion, Tower, cloud and live rails.

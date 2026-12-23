@@ -35,6 +35,12 @@ The matching Fineract endpoint reads the associated loan transaction and seriali
 
 The authenticated staff view of the existing engineering Bank A loan returned PHP and status `Submitted and pending approval` on candidate `91b69fc203fc0db802ec67413cb1c743cf66e40a`. A qualifying pre-existing disbursement transaction was unavailable. Keep this as exact source incompatibility pending raw native readback. The next safe step is a normal authenticated GET of an already existing, sanctioned synthetic disbursement fixture, then an explicit upstream compatibility decision. Leave the pinned response and verification semantics intact. Origination and disbursement were withheld.
 
+### Installed native readback
+
+The isolated Engineering A Fineract 1.16.1 confirmed the incompatible response shape. Independently scoped maker, approver and disburser actors created and booked a new native synthetic loan. Exactly one PHP disbursement was posted. The authorized exact external-reference transaction read returned a populated numeric `netDisbursalAmount` equal to the native disbursement amount, and the loan became Active. The pinned LOS completion check requires that response field to be null.
+
+This run verifies the native side of the compatibility decision. It did not run the LOS adapter or qualify its workflow. Keep LOS posting unavailable for this pin combination until a reviewed supported adapter release or contract decision resolves the mismatch. An alternative must prove positive exact readback while preventing retries after a native posting.
+
 ## Reduced runnable qualification
 
 Use steps 1–4 for read-only preparation. Steps 5–7 require resolution of the L-03 wire-contract blocker and approved, separately resettable synthetic fixtures.

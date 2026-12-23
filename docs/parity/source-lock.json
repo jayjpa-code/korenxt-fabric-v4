@@ -11,7 +11,7 @@
       "commit": "c643dab306fe29798951591ce825fd5e5272923e",
       "release": "1.16.1",
       "image": "apache/fineract:1.16.1@sha256:697eb36d4ff4f5b7c3b86766c03303cb4ebd1bf35611e3a390297f3af84bac60",
-      "status": "Installed Bank A staff runtime"
+      "status": "Installed in accepted staff lane and two independent synthetic engineering banks"
     },
     "kasturi": {
       "repository": "openMF/mifos-x-design-system",
@@ -35,12 +35,13 @@
     "customerApi": {
       "repository": "apache/fineract-consumer-facing",
       "commit": "3afe0a5fea535ddd1122b95d016b22ffd9b7b1a6",
-      "status": "Candidate; exact core, identity and ownership qualification pending"
+      "status": "Pinned Java 25 build, 883 no-services tests, and private two-customer scope test on one synthetic bank; summary balances and V4 renders remain open",
+      "localBuildSha256": "ad22135f3348b963ffc860857920db2c163f1133549b889cf4bc77c259cccf53"
     },
     "los": {
       "repository": "apache/fineract-loan-origination",
       "commit": "d459a93d4079936663dfa44075cc41d017e2c651",
-      "status": "Pinned Java 21 build and 365 unit tests passed; target native disbursement compatibility open",
+      "status": "Pinned Java 21 build and 365 offline tests; isolated Fineract 1.16.1 native response confirms pinned disbursement verifier incompatibility",
       "localBuildSha256": "6ec597fe4d32a62209ca4514239b554a1971b4c1aa7c603012cab56958d265aa"
     },
     "coordination": {
