@@ -76,6 +76,25 @@ export interface AccountRecord {
   kind: AccountKind;
 }
 
+export interface SavingsGeneralField {
+  label: string;
+  value: string | number | null;
+  format: 'text' | 'identifier' | 'date' | 'money' | 'rate' | 'decimal' | 'integer';
+}
+
+export interface SavingsGeneralRecord {
+  accountNo: string;
+  productName: string;
+  status: string;
+  holder?: string;
+  holderAccountNo?: string;
+  currency: string;
+  overview: SavingsGeneralField[] | null;
+  details: SavingsGeneralField[];
+  performance: SavingsGeneralField[] | null;
+  summary: SavingsGeneralField[];
+}
+
 export class RequestError extends Error {
   constructor(readonly status: number, message: string) {
     super(message);
