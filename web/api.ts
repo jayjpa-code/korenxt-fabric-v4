@@ -58,6 +58,19 @@ export interface ClientRecord {
   restricted?: { savings: boolean; loans: boolean };
 }
 
+export interface ClientProfileRecord {
+  client: Client;
+  general: {
+    externalId: string | null;
+    activationDate: string | null;
+    staffName: string | null;
+    groups: string[];
+    clientType: string | null;
+    mobileNo: string | null;
+    emailAddress: string | null;
+  };
+}
+
 export interface AccountRecord {
   account: Account;
   kind: AccountKind;

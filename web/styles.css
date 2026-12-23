@@ -48,3 +48,30 @@
 .kasturi-status-keys {
   display: none;
 }
+
+.fabric-client-general {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--spacing-4);
+  padding: var(--spacing-4);
+}
+
+.fabric-client-fields {
+  display: grid;
+  align-content: start;
+  margin: 0;
+}
+
+.fabric-client-fields > div {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) minmax(0, 2fr);
+  gap: var(--spacing-3);
+  padding-block: var(--spacing-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.fabric-client-fields dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

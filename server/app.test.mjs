@@ -60,12 +60,17 @@ test('connected view uses the native actor and preserves exact amounts and denia
     if (req.headers.authorization !== 'Basic native-auth-test-token') return res.writeHead(401).end();
 
     const replies = {
-      '/v1/clients/1': '{"id":1,"displayName":"Synthetic client","accountNo":"0001"}',
+      '/v1/clients/1': JSON.stringify({
+        id: 1, displayName: 'Synthetic client', accountNo: '0001', officeName: 'Engineering branch',
+        externalId: '0001-EXT', activationDate: [2026, 12, 2], groups: [{ id: 9, name: 'Fixture group' }],
+        clientType: { id: 4, name: 'Fixture type' }, mobileNo: '000-0000', emailAddress: 'fixture@example.invalid',
+        nativeOnlyUnmappedField: 'omit',
+      }),
       '/v1/clients/1/accounts': '{"savingsAccounts":[{"id":7}],"loanAccounts":[{"id":9}]}',
       '/v1/savingsaccounts/7': '{"id":7,"savingsProductName":"Savings","currency":{"code":"PHP"},"summary":{"accountBalance":90071992547409.93}}',
       '/v1/savingsaccounts/7?associations=transactions': '{"id":7,"currency":{"code":"PHP"},"summary":{"accountBalance":1.01},"transactions":[{"id":10,"date":[2026,12,2],"transactionType":{"value":"Deposit"},"amount":1.01}]}',
     };
-    if (path === '/v1/loans/9') return res.writeHead(403).end();
+    if (path === '/v1/loans/9' || path === '/v1/clients/2') return res.writeHead(403).end();
     if (!replies[path]) return res.writeHead(404).end();
     res.end(replies[path]);
   });
@@ -79,6 +84,15 @@ test('connected view uses the native actor and preserves exact amounts and denia
   assert.deepEqual(session.user.savingsActions, []);
   const detail = await (await fetch(base + '/api/clients/1', auth)).json();
   assert.equal(detail.savings[0].balance, '90071992547409.93');
+  assert.equal(Object.hasOwn(detail, 'general'), false);
+  assert.equal((await fetch(base + '/api/clients/1?view=general')).status, 401);
+  assert.equal((await fetch(base + '/api/clients/2?view=general', auth)).status, 403);
+  const general = await (await fetch(base + '/api/clients/1?view=general', auth)).json();
+  assert.equal(general.client.officeName, 'Engineering branch');
+  assert.deepEqual(general.general, {
+    externalId: '0001-EXT', activationDate: '2026-12-02', staffName: null,
+    groups: ['Fixture group'], clientType: 'Fixture type', mobileNo: '000-0000', emailAddress: 'fixture@example.invalid',
+  });
   assert.equal(detail.restricted.loans, true);
   assert.equal((await fetch(base + '/api/clients/1/loans/9', auth)).status, 403);
   assert.equal((await fetch(base + '/api/clients/1/savings/8', auth)).status, 404);
