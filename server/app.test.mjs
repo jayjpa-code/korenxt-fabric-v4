@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { createApp } from './index.mjs';
@@ -87,7 +90,7 @@ test('connected view uses the native actor and preserves exact amounts and denia
   assert.deepEqual(account.transactions, [{ id: 10, date: '2026-12-02', type: 'Deposit', amount: '1.01' }]);
 });
 
-test('savings commands use native templates, actor grants, ownership, and upstream idempotency', async t => {
+test('savings commands use native grants, linked scope and durable idempotency', async t => {
   const permissions = {
     admin: ['ALL_FUNCTIONS'],
     teller: ['READ_SAVINGSACCOUNT', 'DEPOSIT_SAVINGSACCOUNT', 'WITHDRAWAL_SAVINGSACCOUNT'],
@@ -97,16 +100,21 @@ test('savings commands use native templates, actor grants, ownership, and upstre
   };
   const calls = [];
   const accepted = new Map();
+  let accountReadRevoked = false;
   const native = createServer(async (req, res) => {
     const { method, url } = req;
-    const actor = req.headers.authorization?.replace(/^Basic /, '');
+    const actor = Buffer.from(req.headers.authorization?.replace(/^Basic /, '') ?? '', 'base64').toString().split(':', 1)[0];
     const idempotencyKey = req.headers['idempotency-key'];
     const call = { method, url, actor, idempotencyKey };
     calls.push(call);
     assert.equal(req.headers['fineract-platform-tenantid'], 'bank-test');
     if (url === '/v1/authentication') {
-      const { username } = await readMockJson(req);
-      return res.end(JSON.stringify({ authenticated: true, username, permissions: permissions[username], base64EncodedAuthenticationKey: username }));
+      const { username, password } = await readMockJson(req);
+      const userId = Object.keys(permissions).indexOf(username) + 1;
+      return res.end(JSON.stringify({
+        authenticated: true, username, userId, permissions: permissions[username],
+        base64EncodedAuthenticationKey: Buffer.from(`${username}:${password}`).toString('base64'),
+      }));
     }
     if (!Object.hasOwn(permissions, actor)) return res.writeHead(401).end();
 
@@ -116,6 +124,7 @@ test('savings commands use native templates, actor grants, ownership, and upstre
       '/v1/savingsaccounts/7/transactions/template': {
         date: [2026, 12, 2], currency: { code: 'PHP' }, paymentTypeOptions: [{ id: 1, name: 'Cash', cash: true }],
       },
+      '/v1/savingsaccounts/7': { id: 7 },
       '/v1/savingsaccounts/8/transactions/template': { date: null, currency: {}, paymentTypeOptions: [] },
       '/v1/savingsaccounts/7?associations=transactions': {
         id: 7, currency: { code: 'PHP' }, summary: { accountBalance: '90071992547419.93' },
@@ -125,6 +134,7 @@ test('savings commands use native templates, actor grants, ownership, and upstre
         }],
       },
     };
+    if (method === 'GET' && url === '/v1/savingsaccounts/7' && accountReadRevoked) return res.writeHead(403).end();
     if (method === 'GET' && data[url]) return res.end(JSON.stringify(data[url]));
     if (method !== 'POST' || !/^\/v1\/savingsaccounts\/7\/transactions\?command=(deposit|withdrawal)$/.test(url)) {
       return res.writeHead(404).end();
@@ -152,9 +162,26 @@ test('savings commands use native templates, actor grants, ownership, and upstre
     return res.end(JSON.stringify(accepted.get(idempotencyKey)));
   });
   const nativeUrl = await listen(t, native);
-  const base = await listen(t, await createApp({ mode: 'connected', baseUrl: nativeUrl + '/v1', tenant: 'bank-test' }));
-  const authenticate = username => signIn(base, { username, password: 'test fixture only' });
-  const [admin, teller, deposit, reader, revoked] = await Promise.all(Object.keys(permissions).map(authenticate));
+  const temporary = await mkdtemp(join(tmpdir(), 'fabric-app-intents-'));
+  const applications = [];
+  t.after(async () => {
+    await Promise.all(applications.map(server => new Promise(resolve => server.close(resolve))));
+    await rm(temporary, { recursive: true, force: true });
+  });
+  async function bankApp(name) {
+    const server = await createApp({
+      mode: 'connected', baseUrl: nativeUrl + '/v1', tenant: 'bank-test',
+      savingsIntentPath: name && join(temporary, name + '.sqlite'),
+      savingsIntentKey: name && 'B1'.repeat(32),
+    });
+    applications.push(server);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    return 'http://127.0.0.1:' + server.address().port;
+  }
+  const base = await bankApp('main');
+  const authenticate = (username, origin = base) => signIn(origin, { username, password: 'test fixture only' });
+  const [admin, teller, deposit, reader, revoked] = await Promise.all(Object.keys(permissions).map(username => authenticate(username)));
   const actions = async cookie => (await (await fetch(base + '/api/session', { headers: { cookie } })).json()).user;
   assert.deepEqual((await actions(admin)).savingsActions, ['deposit', 'withdrawal']);
   assert.deepEqual((await actions(teller)).savingsActions, ['deposit', 'withdrawal']);
@@ -166,8 +193,10 @@ test('savings commands use native templates, actor grants, ownership, and upstre
   const template = (command, cookie = teller, account = 7) => fetch(`${base}${route(account)}/template?command=${command}`, { headers: { cookie } });
   const input = { transactionDate: '2026-12-02', transactionAmount: '42.00', paymentTypeId: 1, note: 'Synthetic deposit' };
   const key = '7a4d7bb8-72f0-4957-b9b3-a41f169acdf9';
-  const post = ({ cookie = teller, command = 'deposit', account = 7, origin = base, idempotencyKey = key, body = input } = {}) => (
-    fetch(`${base}${route(account)}?command=${command}`, {
+  const post = ({
+    cookie = teller, command = 'deposit', account = 7, target = base, origin = target, idempotencyKey = key, body = input,
+  } = {}) => (
+    fetch(`${target}${route(account)}?command=${command}`, {
       method: 'POST',
       headers: { cookie, ...(origin && { Origin: origin }), 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify(body),
@@ -215,24 +244,59 @@ test('savings commands use native templates, actor grants, ownership, and upstre
     method: 'POST', url: '/v1/savingsaccounts/7/transactions?command=deposit', actor: 'teller',
     idempotencyKey: key, body: { ...exactBody, locale: 'en', dateFormat: 'yyyy-MM-dd' },
   });
-  assert.equal(writeCalls()[1].idempotencyKey, key);
+  assert.equal(writeCalls().length, 1);
+  assert.equal((await post({ body: { ...exactBody, transactionAmount: '90071992547409.94' } })).status, 409);
+  assert.equal((await post({ body: exactBody, cookie: deposit })).status, 409);
+  assert.equal((await post({ body: exactBody, command: 'withdrawal' })).status, 409);
+  const tellerGrants = permissions.teller;
+  permissions.teller = ['READ_SAVINGSACCOUNT'];
+  const deniedReplay = await post({ body: exactBody });
+  assert.equal(deniedReplay.status, 403);
+  assert.equal(Object.hasOwn(await deniedReplay.json(), 'resourceId'), false);
+  permissions.teller = tellerGrants;
+  accountReadRevoked = true;
+  const deniedReadback = await post({ body: exactBody });
+  assert.equal(deniedReadback.status, 403);
+  assert.equal(Object.hasOwn(await deniedReadback.json(), 'resourceId'), false);
+  accountReadRevoked = false;
+  assert.equal(writeCalls().length, 1);
   const readback = await (await fetch(`${base}/api/clients/1/savings/7`, { headers: { cookie: teller } })).json();
   assert.deepEqual(readback.account.transactions, [{ id: 81, date: '2026-12-02', type: 'Deposit', amount: exactBody.transactionAmount, paymentTypeId: 4 }]);
 
-  const withdrawalKey = '1e21315d-8376-4244-9438-93dbdcc1890c';
-  const pending = await post({ command: 'withdrawal', idempotencyKey: withdrawalKey });
-  assert.deepEqual(await pending.json(), { resourceId: null, commandId: 92 });
   const denied = await post({ cookie: revoked, idempotencyKey: randomUUID() });
   assert.equal(denied.status, 403);
   assert.match((await denied.json()).message, /Fineract refused/);
 
+  const withdrawalKey = '1e21315d-8376-4244-9438-93dbdcc1890c';
+  const pending = await post({ command: 'withdrawal', idempotencyKey: withdrawalKey });
+  assert.deepEqual(await pending.json(), { resourceId: null, commandId: 92 });
+  const count = writeCalls().length;
+  assert.equal((await post({ idempotencyKey: randomUUID() })).status, 409);
+  assert.deepEqual(await (await post({ command: 'withdrawal', idempotencyKey: withdrawalKey })).json(), { resourceId: null, commandId: 92 });
+  assert.equal(writeCalls().length, count);
+
   for (const [amount, status] of [['56.00', 409], ['57.00', 409], ['58.00', 400], ['59.00', 409], ['60.00', 502], ['61.00', 502], ['62.00', 503], ['63.00', 502]]) {
+    const target = await bankApp('case-' + amount);
+    const cookie = await authenticate('teller', target);
     const prior = writeCalls().length;
-    const rejected = await post({ idempotencyKey: randomUUID(), body: { ...input, transactionAmount: amount } });
+    const attempt = { target, cookie, idempotencyKey: randomUUID(), body: { ...input, transactionAmount: amount } };
+    const rejected = await post(attempt);
     assert.equal(rejected.status, status);
     assert.match((await rejected.json()).message, status === 400 ? /rejected/ : /Reconcile the account activity or pending approvals/);
     assert.equal(writeCalls().length, prior + 1, 'the gateway never resubmits the command automatically');
+    assert.equal((await post(attempt)).status, 409);
+    assert.equal(writeCalls().length, prior + 1);
+    if (status !== 400) {
+      assert.equal((await post({ ...attempt, idempotencyKey: randomUUID() })).status, 409);
+      assert.equal(writeCalls().length, prior + 1);
+    }
   }
+
+  const unconfigured = await bankApp();
+  const unconfiguredCookie = await authenticate('teller', unconfigured);
+  const prior = writeCalls().length;
+  assert.equal((await post({ target: unconfigured, cookie: unconfiguredCookie })).status, 503);
+  assert.equal(writeCalls().length, prior);
 });
 
 async function readMockJson(req) {

@@ -101,6 +101,7 @@ export function createNativeClient(baseUrl, tenant) {
     }
     const permissions = new Set(Array.isArray(identity.permissions) ? identity.permissions : []);
     return {
+      nativeUserId: isNativeId(identity.userId) ? identity.userId : null,
       name: identity.staffDisplayName || identity.username,
       role: identity.roles?.map(role => role.name).join(', ') || 'Staff',
       authorization: 'Basic ' + identity.base64EncodedAuthenticationKey,
@@ -181,23 +182,41 @@ export function createNativeClient(baseUrl, tenant) {
     };
   }
 
-  async function savingsTransaction(clientId, accountId, command, body, idempotencyKey, actor) {
-    const path = await linkedAccountPath(clientId, 'savings', accountId, actor);
-    const result = await request(`${path}/transactions?command=${command}`, {
-      authorization: actor.authorization,
-      idempotencyKey,
-      body: { ...body, locale: 'en', dateFormat: 'yyyy-MM-dd' },
-    });
-    // A maker-checker response can carry an entity ID even though no transaction posted.
-    const resourceId = result?.rollbackTransaction !== true && isNativeId(result?.resourceId) ? result.resourceId : null;
-    const commandId = isNativeId(result?.commandId) ? result.commandId : null;
-    if (resourceId === null && commandId === null) {
-      throw new ApiError(502, reconciliationMessage);
+  async function prepareSavingsTransaction(clientId, accountId, command, input, idempotencyKey, actor) {
+    if (!isNativeId(actor.nativeUserId)) {
+      throw new ApiError(403, 'Fineract did not establish a stable staff identity for this savings action.');
     }
-    return { resourceId, commandId };
+
+    const credentials = Buffer.from(actor.authorization.slice('Basic '.length), 'base64').toString('utf8');
+    const separator = credentials.indexOf(':');
+    if (separator < 1) throw new ApiError(401, 'Sign in again before submitting a savings transaction.');
+    const current = await signIn({
+      username: credentials.slice(0, separator),
+      password: credentials.slice(separator + 1),
+    });
+    if (current.nativeUserId !== actor.nativeUserId || !current.savingsActions.includes(command)) {
+      throw new ApiError(403, 'Fineract did not authorize this savings action for the current staff actor.');
+    }
+
+    const path = await linkedAccountPath(clientId, 'savings', accountId, current);
+    const body = { ...input, locale: 'en', dateFormat: 'yyyy-MM-dd' };
+    async function dispatch() {
+      const result = await request(`${path}/transactions?command=${command}`, {
+        authorization: current.authorization,
+        idempotencyKey,
+        body,
+      });
+      // A maker-checker response can carry an entity ID even though no transaction posted.
+      const resourceId = result?.rollbackTransaction !== true && isNativeId(result?.resourceId) ? result.resourceId : null;
+      const commandId = isNativeId(result?.commandId) ? result.commandId : null;
+      if (resourceId === null && commandId === null) throw new ApiError(502, reconciliationMessage);
+      return { resourceId, commandId };
+    }
+
+    return { actorId: current.nativeUserId, body, dispatch, authorizeReplay: () => read(path, current) };
   }
 
-  return { signIn, search, detail, account, savingsTransactionTemplate, savingsTransaction };
+  return { signIn, search, detail, account, savingsTransactionTemplate, prepareSavingsTransaction };
 }
 
 function accountPath(kind, id) {
