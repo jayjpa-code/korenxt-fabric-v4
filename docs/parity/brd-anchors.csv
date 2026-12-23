@@ -1,0 +1,11 @@
+anchor,scope,related_cards,qualification
+E2E-01,Onboarding through native account and workflow review,ON-04 C-01 F-02,Indexed
+E2E-02,Branch referral to origination to native loan and servicing,B-07 L-01 L-03 L-05,Indexed
+E2E-03,Own-account transfer or repayment with reconciliation,ON-03 C-07 A-03,Indexed
+E2E-04,Partner payment or remittance with exceptions and reconciliation,A-04 PAY-03 PAY-06 F-04,Indexed
+E2E-05,Role-scoped documents and authorized delivery,S-01 ON-02 L-01,Indexed
+E2E-06,Service or fraud complaint and coordinated resolution,F-04 S-02 B-07,Indexed
+E2E-07,Privacy and incident response,S-02 F-04 A-05,Indexed
+E2E-08,Branch close and authoritative reporting,B-02 C-13 C-14 S-03,Indexed
+E2E-09,Tenant and privilege separation,R1-04 R1-05 ON-06 R4-03,Partial
+E2E-10,Interruption and recovery,R1-03 A-03 F-05 R4-03,Partial

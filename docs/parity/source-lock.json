@@ -1,0 +1,64 @@
+{
+  "sourceLocks": {
+    "nativeStaff": {
+      "repository": "openMF/web-app",
+      "commit": "eba51e08eac1bd415dd62ac5e556b87c38cd0bef",
+      "referenceRelease": "v1.0.0-fineract1.14",
+      "status": "Pinned source; matched isolated runtime pending"
+    },
+    "nativeCore": {
+      "repository": "apache/fineract",
+      "commit": "c643dab306fe29798951591ce825fd5e5272923e",
+      "release": "1.16.1",
+      "image": "apache/fineract:1.16.1@sha256:697eb36d4ff4f5b7c3b86766c03303cb4ebd1bf35611e3a390297f3af84bac60",
+      "status": "Installed in accepted staff lane and two independent synthetic engineering banks"
+    },
+    "kasturi": {
+      "repository": "openMF/mifos-x-design-system",
+      "commit": "8801c3de7290431e65c09d626a6ef0c4e9186825",
+      "release": "0.2.0",
+      "packageSha256": "3d288e19efc3a9e4981db9ce31aec0b6f3072b93a6c2f94cccb3608803d154de",
+      "astryxRelease": "0.7.18",
+      "status": "Installed and verified in accepted staff render"
+    },
+    "customerReference": {
+      "repository": "openMF/mifos-mobile",
+      "commit": "a4c2f23b49208d7a5726c1175a4e7ba632811e65",
+      "status": "Pinned UI reference"
+    },
+    "fieldReference": {
+      "repository": "openMF/mifos-x-field-officer-app",
+      "commit": "7b0a5209040540fe9e055cb502c29f10594df169",
+      "permissionCatalogueCommit": "6c96c08c7908be50707c448f150d17ced52ce0c5",
+      "status": "Pinned UI and permission references"
+    },
+    "customerApi": {
+      "repository": "apache/fineract-consumer-facing",
+      "commit": "3afe0a5fea535ddd1122b95d016b22ffd9b7b1a6",
+      "status": "Pinned Java 25 build, 883 no-services tests, and private two-customer scope test on one synthetic bank; summary balances and V4 renders remain open",
+      "localBuildSha256": "ad22135f3348b963ffc860857920db2c163f1133549b889cf4bc77c259cccf53"
+    },
+    "los": {
+      "repository": "apache/fineract-loan-origination",
+      "commit": "d459a93d4079936663dfa44075cc41d017e2c651",
+      "status": "Pinned Java 21 build and 365 offline tests; isolated Fineract 1.16.1 native response confirms pinned disbursement verifier incompatibility",
+      "localBuildSha256": "6ec597fe4d32a62209ca4514239b554a1971b4c1aa7c603012cab56958d265aa"
+    },
+    "coordination": {
+      "repository": "openMF/mifos-workflow",
+      "commit": "3da2108b614fb6f5f39906247b775031673366e3",
+      "status": "Candidate; isolated coordination and actor-scope qualification pending"
+    },
+    "paymentHubAmsReference": {
+      "repository": "openMF/paymenthub-ee-connector-ams-mifosx",
+      "commit": "9b3c4434fc3caec97032ea64af32dd5203a9ab0c",
+      "status": "Pinned ARM64 image candidate; actual worker and supported native correlation unqualified",
+      "registryImage": "openmf/paymenthub-ee-connector-ams-mifosx:dev-9b3c443@sha256:81e0e8f8d37e95b133e7583cc1cd5cafbdefdfca5c560a21625e18416a662a82"
+    },
+    "reporting": {
+      "repository": "openMF/mifos-reporting-plugin",
+      "commit": "4c7bb7a2b77136b1391f223fd7c858c848d92437",
+      "status": "Source reference; qualified receipt definition and renderer pending"
+    }
+  }
+}
