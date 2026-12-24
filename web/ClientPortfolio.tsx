@@ -22,7 +22,8 @@ function PortfolioAmount({ value, currency }: { value: unknown; currency?: strin
 }
 
 function amountColumn(key: string, header: string, list?: 'amount'): LedgerColumn {
-  return { key, header, type: 'money', list, render: (value, row) => <PortfolioAmount value={value} currency={row.currency} /> };
+  // LedgerTable's built-in money column expects a number and takes precedence over a custom renderer.
+  return { key, header, list, render: (value, row) => <PortfolioAmount value={value} currency={row.currency} /> };
 }
 
 function accountNumber(value: unknown, row: LedgerRow) {
