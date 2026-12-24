@@ -74,6 +74,16 @@
   box-shadow: 0 0 0 1px var(--kn-border);
 }
 
+[data-korenxt-theme] #login-form .login-button-first {
+  background-color: var(--kn-interaction);
+  color: var(--kn-on-interaction);
+}
+
+[data-korenxt-theme] #login-form .login-button-first:disabled {
+  background-color: var(--kn-lifted);
+  color: var(--kn-subtle);
+}
+
 [data-korenxt-theme] mifosx-sidenav :is(.app-logo-text, .active-menu) {
   color: var(--kn-text);
 }
