@@ -4,6 +4,8 @@ The [seed register](STUDIO_REGISTER.csv) starts with the all-Studio parity kit a
 
 ## Authority and coverage
 
+Bank A staff uses the pinned Angular application with a Kasturi presentation layer. Follow the [Bank A staff decision](../architecture/BANK_A_ANGULAR_STAFF.md) and the [Angular native register](BANK_A_ANGULAR_NATIVE_REGISTER.csv). The existing Studio and FABCore entries continue to provide scope. Mark any React results as comparator evidence when closing an Angular entry.
+
 1. Use the official Mifos manual and pinned native UI to inventory each workflow. Review the pinned official channel sources for mobile and field. Use the matched Payment Hub or LOS UI and code for their distinct workflows.
 2. Confirm behavior against the deployed Fineract 1.16.1 contract or the qualified separate service. The staff reference release declared Fineract 1.14.0 compatibility. If needed, keep its matched native comparison stack isolated from the V4 target. Record any version-specific field or behavior.
 3. Test equivalent native and V4 synthetic scenarios on independently seeded state. Map base and configuration-dependent forms, role and office rules, templates, reports and exports. Inventory seeds include 556 native route declarations and 330 document index entries, of which 208 are user manual topics. Report route inventory and tested capabilities separately.

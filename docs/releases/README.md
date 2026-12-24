@@ -14,9 +14,11 @@ Verified against public GitHub on 23 December 2026. This is a repository and CI 
 
 ## Candidate and promotion rules
 
+The Bank A Angular continuation follows the [staff architecture decision](../architecture/BANK_A_ANGULAR_STAFF.md) and [native evidence register](../parity/BANK_A_ANGULAR_NATIVE_REGISTER.md). A loopback Angular engineering preview checks presentation and build provenance. Its release evidence has a different scope from a connected owner candidate.
+
 1. Use the existing public GitHub Free project. Before reporting each distinct reviewable candidate, push a sanitized, atomic commit, update its PR and verify the exact remote SHA. Keep developer work and failed candidates on their branches.
 2. Record the same revision in the candidate artifact and runtime metadata. Match the exact CI run to its source. Capture the image registry/architecture and OCI digest or label the local image ID explicitly. Record a rebuild's distinct artifact identity if its source is unchanged.
 3. Verify the served candidate where available. Record environment, synthetic bank alias, evidence type and known gaps. Keep fixture preview, simulated scheme, connected posting and qualified external settlement separate. The [existing checks](../../.github/workflows/checks.yml) provide build/test evidence. Any native or shipped-image claim needs its corresponding run and scope.
-4. Supply the stable owner URL and role-specific test cards. Continue the next wave on isolated infrastructure during owner testing. Merge, tag or promote only after the applicable checks and review. Record the deployment and rollback reference. Keep public evidence sanitized and publish summaries separately from restricted material.
+4. Supply the stable Bank A owner URL, role-specific test cards and one verified private access handoff after the launcher passes. Continue independent work on isolated infrastructure. Merge, tag or promote only after the applicable checks and review. Record the deployment and rollback reference. Keep public evidence sanitized and publish summaries separately from restricted material.
 
 Use the [review build template](REVIEW_BUILD_TEMPLATE.md) for each candidate and update affected [parity entries](../parity/STUDIO_REGISTER.md).

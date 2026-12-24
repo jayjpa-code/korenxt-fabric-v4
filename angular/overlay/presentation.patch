@@ -1,0 +1,125 @@
+diff --git a/src/app/core/branding/korenxt-brand.ts b/src/app/core/branding/korenxt-brand.ts
+new file mode 100644
+index 0000000..9101a4f
+--- /dev/null
++++ b/src/app/core/branding/korenxt-brand.ts
+@@ -0,0 +1,15 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++const configured = (window as Window & {
++  env?: { korenxtBrandName?: unknown; tenantLogoUrl?: unknown };
++}).env;
++
++const name = configured?.korenxtBrandName;
++const logo = configured?.tenantLogoUrl;
++
++export const bankBrand = {
++  name: typeof name === 'string' ? name.trim() : '',
++  logo: typeof logo === 'string' && /^\/(?!\/)[A-Za-z0-9/_.-]+$/.test(logo) ? logo : ''
++};
+diff --git a/src/app/core/shell/sidenav/sidenav.component.html b/src/app/core/shell/sidenav/sidenav.component.html
+index cc22f27..457cdc8 100644
+--- a/src/app/core/shell/sidenav/sidenav.component.html
++++ b/src/app/core/shell/sidenav/sidenav.component.html
+@@ -5,10 +5,9 @@
+   }"
+ >
+   <div class="navigation-panel layout-column">
+-    <!-- TODO: Allow customization by organization -->
+     <div class="app-brand" [routerLink]="['/home']">
+-      <img src="assets/images/MifosX_logo.png" alt="app-logo" class="app-logo" />
+-      <span #logo class="app-logo-text text-muted">{{ 'APP_NAME' | translate }}</span>
++      <img [src]="bankBrand.logo || 'assets/images/MifosX_logo.png'" alt="app-logo" class="app-logo" />
++      <span #logo class="app-logo-text text-muted">{{ bankBrand.name || ('APP_NAME' | translate) }}</span>
+     </div>
+
+     <div class="app-user">
+diff --git a/src/app/core/shell/sidenav/sidenav.component.ts b/src/app/core/shell/sidenav/sidenav.component.ts
+index 20ce1fe..e3f7695 100644
+--- a/src/app/core/shell/sidenav/sidenav.component.ts
++++ b/src/app/core/shell/sidenav/sidenav.component.ts
+@@ -10,6 +10,7 @@ import { KeyboardShortcutsDialogComponent } from 'app/shared/keyboard-shortcuts-
+ import { AuthenticationService } from '../../authentication/authentication.service';
+ import { PopoverService } from '../../../configuration-wizard/popover/popover.service';
+ import { ConfigurationWizardService } from '../../../configuration-wizard/configuration-wizard.service';
++import { bankBrand } from '../../branding/korenxt-brand';
+
+ /** Custom Imports */
+ import { frequentActivities } from './frequent-activities';
+@@ -48,6 +49,7 @@ import { catchError, finalize, of, take } from 'rxjs';
+   ]
+ })
+ export class SidenavComponent implements OnInit, AfterViewInit {
++  readonly bankBrand = bankBrand;
+   private router = inject(Router);
+   dialog = inject(MatDialog);
+   private authenticationService = inject(AuthenticationService);
+diff --git a/src/app/login/login.component.html b/src/app/login/login.component.html
+index 13a26d1..2258e55 100644
+--- a/src/app/login/login.component.html
++++ b/src/app/login/login.component.html
+@@ -11,7 +11,7 @@
+
+   <div class="flex-70 layout-column align-center align-items-center hide-lt-sm cover">
+     <div class="cover-content">
+-      <h1 class="mat-display-1 cover-title">{{ 'APP_NAME' | translate }}</h1>
++      <h1 class="mat-display-1 cover-title">{{ bankBrand.name || ('APP_NAME' | translate) }}</h1>
+       <p class="mat-headline cover-description">
+         {{ 'APP_NAME' | translate }} {{ 'labels.text.is designed by the' | translate }}
+         <a href="https://mifos.org/" target="_blank" class="cover-link">{{
+@@ -50,7 +50,12 @@
+
+     <!-- Logo with Organization Name -->
+     <div class="layout-row align-center-center flex-auto">
+-      <img [src]="logoPath" (error)="onLogoError()" alt="{{ 'APP_NAME' | translate }} Logo" class="img-container" />
++      <img
++        [src]="logoPath"
++        (error)="onLogoError()"
++        [alt]="(bankBrand.name || ('APP_NAME' | translate)) + ' Logo'"
++        class="img-container"
++      />
+     </div>
+
+     <!-- Form Section -->
+diff --git a/src/app/login/login.component.ts b/src/app/login/login.component.ts
+index 3a8627c..52fd628 100644
+--- a/src/app/login/login.component.ts
++++ b/src/app/login/login.component.ts
+@@ -10,6 +10,7 @@ import { Alert } from '../core/alert/alert.model';
+
+ /** Custom Services */
+ import { AlertService } from '../core/alert/alert.service';
++import { bankBrand } from '../core/branding/korenxt-brand';
+
+ /** Environment Imports */
+ import { environment } from '../../environments/environment';
+@@ -58,6 +59,7 @@ export class LoginComponent implements OnInit, OnDestroy {
+   private router = inject(Router);
+
+   public environment = environment;
++  readonly bankBrand = bankBrand;
+
+   /** True if password requires a reset. */
+   resetPassword = false;
+diff --git a/src/index.html b/src/index.html
+index 62e89c3..4698836 100644
+--- a/src/index.html
++++ b/src/index.html
+@@ -1,5 +1,5 @@
+ <!doctype html>
+-<html lang="en" class="h-full bg-gray-100">
++<html lang="en" class="h-full bg-gray-100" data-korenxt-theme="kasturi">
+   <head>
+     <meta charset="utf-8" />
+     <title>{{'APP_NAME' | translate}}</title>
+@@ -13,6 +13,8 @@
+     <link rel="apple-touch-icon" type="image/png" href="apple-touch-icon.png" sizes="182x184" />
+     <link rel="manifest" href="manifest.json" />
+
++    <link rel="stylesheet" href="assets/korenxt/bank-tokens.css" />
++    <link rel="stylesheet" href="assets/korenxt/theme.css" />
+     <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet" />
+     <link href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700|Roboto+Mono:300" rel="stylesheet" />
+     <!-- Load environment variables -->

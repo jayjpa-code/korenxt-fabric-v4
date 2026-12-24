@@ -1,0 +1,29 @@
+/* Deploy the approved Bank A palette with the same public application artifact. */
+:root[data-korenxt-theme] {
+  --kn-accent: #0d493b;
+  --kn-interaction: #18624c;
+  --kn-on-interaction: #fff;
+  --kn-lifted: #e7f2ec;
+  --kn-canvas: #f3f7f3;
+  --kn-surface: #fff;
+  --kn-text: #0f1424;
+  --kn-subtle: #475069;
+  --kn-border: #cdd2df;
+  --kn-focus: #18624c;
+  --kn-focus-gap: #fff;
+  --kn-element-radius: 8px;
+  --kn-surface-radius: 12px;
+}
+
+[data-korenxt-theme] body.dark-theme {
+  --kn-interaction: #86d5ba;
+  --kn-on-interaction: #08231c;
+  --kn-lifted: #203b35;
+  --kn-canvas: #141e20;
+  --kn-surface: #1d292c;
+  --kn-text: #e8eaf2;
+  --kn-subtle: #b4c3c8;
+  --kn-border: #495c60;
+  --kn-focus: #86d5ba;
+  --kn-focus-gap: #08231c;
+}

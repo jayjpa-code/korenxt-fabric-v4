@@ -2,9 +2,9 @@
 
 ## Framework
 
-Use the genuine Kasturi 0.2.0 library and its Astryx 0.7.18 dependency. Preserve the import order, providers and package integrity in [vendor provenance](../../web/vendor/README.md). The approved staff layout uses AppShell and the upstream staff workspace patterns. Use PhoneShell and the upstream channel patterns on applicable customer and field web surfaces. Use pinned native mobile contracts for the device-specific workflows.
+Bank A staff uses the original OpenMF Angular Mifos shell and native controls. Apply the visual roles, density, typography and state treatments from the pinned Kasturi 0.2.0 and Astryx 0.7.18 reference through a small Angular theme layer. Use Angular's existing theming entry points and public configuration for approved bank display identity and logo. Preserve native control order, accessible names, landmarks, focus, navigation and localized behavior. See the [staff architecture decision](../architecture/BANK_A_ANGULAR_STAFF.md).
 
-Prefer the upstream forms, sections, ledgers, financial amounts, status chips and teller components. Compose missing UI from the supplied primitives. Trace each affected route to exact components in the [parity register](../parity/STUDIO_REGISTER.md). Preserve native field names, sequence, conditional visibility, financial precision, business date, lifecycle states and available actions. Record and review any exception against its native behavior.
+The historical React staff comparator uses the genuine Kasturi AppShell. Preserve its published source and [vendor provenance](../../web/vendor/README.md) for comparisons. Use PhoneShell and upstream channel patterns where approved on customer and field web surfaces. Pinned native mobile sources govern device-specific workflows. Trace each affected native route, field, state and output in the [parity register](../parity/STUDIO_REGISTER.md).
 
 ## Theme and white label
 
@@ -14,10 +14,10 @@ Use the same design contracts across Studios. Distinguish signed values, pending
 
 ## Review checklist
 
-- Verify vendor checks and actual Kasturi component mounts in the shipped image.
+- Verify the pinned Angular build, corresponding source and shipped stylesheet. Compare the clean and themed artifacts at equivalent role, feature settings, data and viewport. Verify genuine component mounts for the React comparator and applicable React channels.
 - Check desktop and phone width, keyboard navigation, visible focus, menus/drawers, form errors, tables and currency rendering.
 - Test corresponding staff, customer and field journeys against the relevant native role and channel reference.
-- Compare two synthetic bank profiles for branding, allowed data and role/tenant denial.
+- Qualify Bank A first. After owner acceptance compare the same reviewed artifact on the private Bank B isolation fixture.
 - Keep approved brand assets in restricted project files and refer to the approved profile revision in review evidence.
 
 [Business blueprint](../architecture/BUSINESS_BLUEPRINT.md) · [Source pins](../sources/UPSTREAM.md#runtime-and-design-pins)

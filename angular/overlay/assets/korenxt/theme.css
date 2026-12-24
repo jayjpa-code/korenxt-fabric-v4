@@ -1,0 +1,138 @@
+/* Visual roles mapped from the reviewed Kasturi 0.2.0 design reference, MPL-2.0. */
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("fonts/ibm-plex-sans-latin-700-normal.woff2") format("woff2");
+}
+
+[data-korenxt-theme] body {
+  --kn-font: "IBM Plex Sans", Roboto, "Segoe UI", Helvetica, sans-serif;
+  --mat-toolbar-title-text-font: var(--kn-font);
+  --mat-table-header-headline-font: var(--kn-font);
+  --mat-table-row-item-label-text-font: var(--kn-font);
+  --mat-form-field-container-text-font: var(--kn-font);
+  --mat-select-trigger-text-font: var(--kn-font);
+  --mat-menu-item-label-text-font: var(--kn-font);
+  --mdc-filled-button-label-text-font: var(--kn-font);
+  --mdc-protected-button-label-text-font: var(--kn-font);
+  --mdc-text-button-label-text-font: var(--kn-font);
+  --mdc-outlined-button-label-text-font: var(--kn-font);
+  --mdc-filled-button-container-shape: var(--kn-element-radius);
+  --mdc-protected-button-container-shape: var(--kn-element-radius);
+  --mdc-outlined-button-container-shape: var(--kn-element-radius);
+  --mdc-elevated-card-container-shape: var(--kn-surface-radius);
+  --mdc-outlined-card-container-shape: var(--kn-surface-radius);
+  color: var(--kn-text);
+  background-color: var(--kn-canvas);
+  font-family: var(--kn-font);
+}
+
+[data-korenxt-theme] :is(mat-sidenav-container, mat-sidenav-content) {
+  background-color: var(--kn-canvas);
+  color: var(--kn-text);
+}
+
+[data-korenxt-theme] :is(.sidebar-panel, mifosx-login .login-container) {
+  background-color: var(--kn-surface);
+  color: var(--kn-text);
+}
+
+[data-korenxt-theme] #mifosx-toolbar {
+  background-color: var(--kn-accent);
+  color: #fff;
+}
+
+[data-korenxt-theme] mifosx-login .cover::after {
+  background: var(--kn-accent);
+  opacity: 0.84;
+}
+
+[data-korenxt-theme] mifosx-login .login-container {
+  box-shadow: 0 0 0 1px var(--kn-border);
+}
+
+:root[data-korenxt-theme] mifosx-login-form #login-form button.login-button-first[mat-raised-button] {
+  background-color: var(--kn-interaction);
+  color: var(--kn-on-interaction);
+}
+
+:root[data-korenxt-theme] mifosx-login-form #login-form button.login-button-first[mat-raised-button]:disabled {
+  background-color: var(--kn-lifted);
+  color: var(--kn-subtle);
+}
+
+[data-korenxt-theme] #login-form .mat-focused:not(.mat-form-field-invalid) .mat-mdc-floating-label {
+  color: var(--kn-interaction);
+}
+
+[data-korenxt-theme] mifosx-sidenav :is(.app-logo-text, .active-menu) {
+  color: var(--kn-text);
+}
+
+[data-korenxt-theme] mifosx-sidenav .active-menu {
+  background-color: var(--kn-lifted);
+}
+
+[data-korenxt-theme] .mat-primary {
+  --mdc-filled-button-container-color: var(--kn-interaction);
+  --mdc-filled-button-label-text-color: var(--kn-on-interaction);
+  --mdc-protected-button-container-color: var(--kn-interaction);
+  --mdc-protected-button-label-text-color: var(--kn-on-interaction);
+  --mdc-outlined-button-label-text-color: var(--kn-interaction);
+  --mdc-text-button-label-text-color: var(--kn-interaction);
+  --mdc-outlined-text-field-focus-outline-color: var(--kn-focus);
+  --mdc-outlined-text-field-focus-label-text-color: var(--kn-interaction);
+}
+
+[data-korenxt-theme] .mat-mdc-form-field:not(.mat-form-field-invalid) {
+  --mdc-outlined-text-field-focus-outline-color: var(--kn-focus);
+  --mdc-outlined-text-field-focus-label-text-color: var(--kn-interaction);
+}
+
+[data-korenxt-theme] .mat-mdc-table {
+  --mat-table-background-color: var(--kn-surface);
+  --mat-table-header-headline-color: var(--kn-text);
+  --mat-table-row-item-label-text-color: var(--kn-text);
+  --mat-table-row-item-outline-color: var(--kn-border);
+}
+
+[data-korenxt-theme] :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--kn-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--kn-focus-gap);
+}
+
+[data-korenxt-theme] #mifosx-toolbar :focus-visible,
+[data-korenxt-theme] mifosx-login .cover :focus-visible {
+  outline-color: #fff;
+  box-shadow: 0 0 0 2px var(--kn-accent);
+}
+
+@media (forced-colors: active) {
+  [data-korenxt-theme] :focus-visible {
+    outline-color: Highlight;
+  }
+}

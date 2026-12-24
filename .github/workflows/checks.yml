@@ -25,3 +25,60 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - run: pnpm test
+
+  angular-staff-preview:
+    name: Build original and themed Angular staff
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22.12.0'
+          package-manager-cache: false
+      - name: Build both pinned Angular variants
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash angular/build.sh original "$RUNNER_TEMP/angular-original"
+          bash angular/build.sh themed "$RUNNER_TEMP/angular-themed"
+      - name: Verify shipped Angular preview image
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/angular-themed"
+          revision="$(git rev-parse HEAD)"
+          cp ops/angular-preview/server.mjs "$output/"
+          docker build -f ops/angular-preview/Dockerfile --build-arg "V4_BUILD=$revision" \
+            --build-arg ANGULAR_VARIANT=themed -t fabric-bank-a-angular:ci "$output"
+          container="$(docker run --detach --rm fabric-bank-a-angular:ci)"
+          trap 'docker stop "$container" >/dev/null' EXIT
+          docker exec --interactive --env "EXPECT_REVISION=$revision" "$container" node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import { setTimeout } from 'node:timers/promises';
+          const origin = 'http://127.0.0.1:3000';
+          let response;
+          for (let attempt = 0; attempt < 20; attempt++) {
+            response = await fetch(origin + '/healthz').catch(() => null);
+            if (response?.ok) break;
+            await setTimeout(500);
+          }
+          assert.ok(response?.ok);
+          const health = await response.json();
+          assert.equal(health.revision, process.env.EXPECT_REVISION);
+          assert.equal(health.mode, 'angular-preview');
+          assert.equal(health.variant, 'themed');
+          const landing = await fetch(origin);
+          const body = await landing.text();
+          assert.match(body, /<mifosx-web-app>/);
+          assert.match(body, /assets\/korenxt\/bank-tokens\.css/);
+          const tokens = await fetch(origin + '/assets/korenxt/bank-tokens.css');
+          assert.ok(tokens.ok);
+          assert.match(await tokens.text(), /#0d493b/i);
+          assert.match(landing.headers.get('content-security-policy'), /connect-src 'self'/);
+          assert.equal((await fetch(origin + '/fineract-provider/api/v1/authentication', { method: 'POST' })).status, 405);
+          assert.equal((await fetch(origin + '/fineract-provider/api/v1/glaccounts')).status, 404);
+          JS

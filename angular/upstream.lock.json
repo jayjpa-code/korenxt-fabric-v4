@@ -1,0 +1,32 @@
+{
+  "upstream": {
+    "repository": "https://github.com/openMF/web-app.git",
+    "tag": "v1.0.0-fineract1.14",
+    "commit": "eba51e08eac1bd415dd62ac5e556b87c38cd0bef",
+    "angularVersion": "20.3.15",
+    "license": "MPL-2.0",
+    "declaredFineractCompatibility": "1.14.0",
+    "packageLockSha256": "cd328e68fdc51e16ec92ce02f5de30dd23fd4ad1520e0ffaa64d9a6731726c5a"
+  },
+  "toolchain": {
+    "node": "22.12.0",
+    "npm": "10.9.0"
+  },
+  "stylingReference": {
+    "repository": "https://github.com/openMF/mifos-x-design-system",
+    "commit": "8801c3de7290431e65c09d626a6ef0c4e9186825",
+    "version": "0.2.0",
+    "packedSha256": "3d288e19efc3a9e4981db9ce31aec0b6f3072b93a6c2f94cccb3608803d154de",
+    "astryxVersion": "0.7.18",
+    "accent": "#0D493B",
+    "interaction": "#18624C",
+    "canvas": "#F3F7F3"
+  },
+  "typeface": {
+    "source": "@fontsource/ibm-plex-sans",
+    "version": "5.3.1",
+    "subset": "latin",
+    "weights": [400, 500, 600, 700],
+    "license": "OFL-1.1"
+  }
+}
