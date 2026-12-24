@@ -21,6 +21,9 @@ import type { SavingsAttempt } from './SavingsActions';
 import { SavingsGeneral } from './SavingsGeneral';
 import { SavingsTransactionDetails } from './SavingsTransactionDetails';
 import { LoanGeneral } from './LoanGeneral';
+import { BspReporting } from './BspReporting';
+import { Finance } from './Finance';
+import { NativeReports } from './NativeReports';
 
 type Navigate = (path: string, replace?: boolean) => void;
 type StaffSession = Session & { user: NonNullable<Session['user']> };
@@ -58,7 +61,17 @@ function storeSavingsLock(key: string, attempt?: SavingsAttempt) {
 }
 
 const clientPortal = KasturiPortals.find(({ id }) => id === 'clients')!;
-const portals = [{ ...clientPortal, nav: [['Find', [['clients', 'All clients']]]] as typeof clientPortal.nav }];
+const accountingPortal = KasturiPortals.find(({ id }) => id === 'accounting')!;
+const financePages = [
+  { id: 'finance', title: 'Finance', path: '/finance', Page: Finance },
+  { id: 'reports', title: 'Native reports', path: '/finance/reports', Page: NativeReports },
+  { id: 'bsp', title: 'BSP reporting', path: '/finance/bsp', Page: BspReporting },
+];
+const portals: typeof KasturiPortals = [
+  { ...clientPortal, nav: [['Find', [['clients', 'All clients']]]] },
+  { ...accountingPortal, label: 'Finance', desc: 'Journals, accounts and reporting',
+    nav: [['Finance workspace', financePages.map(({ id, title }) => [id, title])]] },
+];
 
 function useRead<T>(path: string | null) {
   const [revision, setRevision] = useState(0);
@@ -221,7 +234,7 @@ function SignIn({ session, logoReady, onSignedIn }: { session: Session; logoRead
           <Heading level={2} accessibilityLevel={1}>{session.profile.name}</Heading>
         </HStack>
         <Section title={preview ? 'Staff workspace preview' : 'Staff sign-in'}
-          description={preview ? 'Explore Client 360 with synthetic sample records.' : 'Sign in with your assigned staff account.'}>
+          description={preview ? 'Explore Client 360, Finance and Reports with synthetic sample records.' : 'Sign in with your assigned staff account.'}>
           <form onSubmit={submit}>
             <VStack gap={4}>
               {!preview && <FormLayout defaultOptionality="required">
@@ -371,6 +384,7 @@ function Workspace({ session, url, navigate, onSignedOut }: {
   const route = savingsRoute ?? transactionRoute ?? accountGeneralRoute ?? generalRoute
     ?? /^\/clients\/([1-9]\d*)(?:\/(savings|loans)\/([1-9]\d*))?\/?$/.exec(url.pathname);
   const directory = /^\/(?:clients\/?)?$/.test(url.pathname);
+  const page = financePages.find(({ path }) => path === url.pathname.replace(/\/$/, ''));
   const kind = route?.[2] as AccountKind | undefined;
   const clientRequest = useRead<ClientRecord>(route && !kind && !generalRoute ? `/clients/${route[1]}` : null);
   const profileRequest = useRead<ClientProfileRecord>(generalRoute ? `/clients/${generalRoute[1]}?view=general` : null);
@@ -394,9 +408,9 @@ function Workspace({ session, url, navigate, onSignedOut }: {
   const accountIdentity = account ?? savingsGeneral ?? loanGeneral;
   const accountType = kind === 'savings' ? 'Savings account' : 'Loan account';
   const actionTitle = command === 'deposit' ? 'Deposit Money To Saving Account' : 'Withdraw Money From Saving Account';
-  const title = command ? actionTitle : transactionRoute ? 'Savings transaction'
+  const title = page?.title ?? (command ? actionTitle : transactionRoute ? 'Savings transaction'
     : accountIdentity?.productName ?? clientIdentity?.displayName
-      ?? (directory ? 'Client directory' : kind ? accountType : route ? 'Client 360' : 'Page unavailable');
+      ?? (directory ? 'Client directory' : kind ? accountType : route ? 'Client 360' : 'Page unavailable'));
   const status = accountIdentity?.status ?? clientIdentity?.status;
   const crumbs = ['FABCore', 'Clients', 'All clients'];
   if (route) crumbs.push('Client 360');
@@ -411,18 +425,23 @@ function Workspace({ session, url, navigate, onSignedOut }: {
     : clientIdentity ? [clientIdentity.officeName] : [session.profile.name];
   const current = transactionRoute ? transactionRequest : loanGeneralRoute ? loanGeneralRequest : savingsGeneralRoute ? savingsGeneralRequest
     : kind ? accountRequest : generalRoute ? profileRequest : clientRequest;
+  const financeCrumbs = ['FABCore', 'Finance'];
+  if (page && page.id !== 'finance') financeCrumbs.push(page.title);
   const preview = session.mode === 'preview';
   const showAccountTabs = !preview && Boolean(kind) && !command && !transactionRoute;
   const returnToAccount = Boolean(command || transactionRoute);
   const writesEnabled = session.user.savingsWritesEnabled === true;
   const deniedAction = Boolean(command && (!writesEnabled || !savingsActions.includes(command)));
   return <AppShell
-    portal="clients" nav="clients" portals={portals}
-    onNavigate={() => navigate('/clients')}
+    portal={page ? 'accounting' : 'clients'} nav={page?.id ?? 'clients'} portals={portals}
+    onNavigate={(_, nav) => {
+      const destination = nav === 'clients' ? '/clients' : financePages.find(({ id }) => id === nav)?.path;
+      if (destination) navigate(destination);
+    }}
     institution={{ name: session.profile.name }} user={session.user}
     environment={`${preview ? 'Preview' : 'Synthetic · Connected'} · Powered by KoreNXT`}
     version={session.build?.slice(0, 12)}
-    crumbs={crumbs} title={title} titleId={transaction ? String(transaction.id) : accountIdentity?.accountNo ?? clientIdentity?.accountNo}
+    crumbs={page ? financeCrumbs : crumbs} title={title} titleId={transaction ? String(transaction.id) : accountIdentity?.accountNo ?? clientIdentity?.accountNo}
     tabs={showAccountTabs ? [accountType, 'General'] : !preview && route && !kind ? ['Client 360', 'General'] : undefined}
     tab={generalRoute || accountGeneralRoute ? 1 : 0}
     onTabChange={(index) => {
@@ -438,6 +457,7 @@ function Workspace({ session, url, navigate, onSignedOut }: {
   >
     {preview && <Banner status="warning" title="Preview uses synthetic sample records." />}
     {signOutError && <Failure error={signOutError} />}
+    {page && <page.Page key={page.id} preview={preview} />}
     {directory && <Directory initialQuery={url.searchParams.get('q') ?? ''} navigate={navigate} />}
     {route && current.result?.error && <Failure error={current.result.error} retry={current.refresh} />}
     {route && !current.result && <Loading label={transactionRoute ? 'Loading transaction…' : kind ? 'Loading account details…' : 'Loading Client 360…'} />}
@@ -464,7 +484,7 @@ function Workspace({ session, url, navigate, onSignedOut }: {
     {!command && kind && account && accountRequest.result?.readAt && <AccountDetails account={account} kind={kind}
       readAt={accountRequest.result.readAt} transactionPath={!preview && kind === 'savings' && accountPath
         ? `${accountPath}/transactions` : undefined} navigate={navigate} />}
-    {!directory && !route && <Section title="Page unavailable"><RecordLink to="/clients" navigate={navigate}>Client directory</RecordLink></Section>}
+    {!directory && !route && !page && <Section title="Page unavailable"><RecordLink to="/clients" navigate={navigate}>Client directory</RecordLink></Section>}
   </AppShell>;
 }
 

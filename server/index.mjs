@@ -5,6 +5,7 @@ import { extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ApiError, createNativeClient, isSavingsAction } from './fineract.mjs';
 import { createPreviewClient } from './preview.mjs';
+import { reportCsv } from './finance.mjs';
 import { profiles } from './profiles.mjs';
 import { openSavingsIntents } from './savings-intents.mjs';
 import { parseSavingsIdempotencyKey, parseSavingsTransaction } from './savings.mjs';
@@ -162,6 +163,24 @@ export async function createApp({
           return sendJson(res, 200, await core.savingsTransactionDetails(
             asId(clientId), asId(accountId), asId(transactionId), signedIn,
           ));
+        }
+        if (url.pathname.startsWith('/api/finance/')) {
+          if (!core.finance) throw new ApiError(404, 'Connected Finance is unavailable in this environment.');
+          const financeRoute = /^\/api\/finance\/(journal|accounts|reports)$/.exec(url.pathname);
+          if (financeRoute) {
+            return sendJson(res, 200, await core.finance[financeRoute[1]](url.searchParams, signedIn));
+          }
+          const reportRoute = /^\/api\/finance\/reports\/([a-z-]+)$/.exec(url.pathname);
+          if (!reportRoute) throw new ApiError(404, 'The requested Finance route is unavailable.');
+          const result = await core.finance.runReport(reportRoute[1], url.searchParams, signedIn);
+          const { format, fileName, ...report } = result;
+          if (format === 'csv') {
+            return res.writeHead(200, {
+              'Content-Type': 'text/csv; charset=utf-8',
+              'Content-Disposition': `attachment; filename="${fileName}"`,
+            }).end(reportCsv(report));
+          }
+          return sendJson(res, 200, report);
         }
         if (url.pathname === '/api/clients') {
           const query = (url.searchParams.get('q') ?? '').trim();
