@@ -25,7 +25,12 @@
       "repository": "openMF/web-app",
       "commit": "eba51e08eac1bd415dd62ac5e556b87c38cd0bef",
       "version": "v1.0.0-fineract1.14",
-      "status": "source_reference",
+      "status": "bank_a_staff_build_baseline",
+      "declared_fineract_compatibility": "1.14.0",
+      "bank_a_target": "1.16.1",
+      "node_version": "22.12.0",
+      "npm_version": "10.9.0",
+      "package_lock_sha256": "cd328e68fdc51e16ec92ce02f5de30dd23fd4ad1520e0ffaa64d9a6731726c5a",
       "url": "https://github.com/openMF/web-app/tree/eba51e08eac1bd415dd62ac5e556b87c38cd0bef"
     },
     {

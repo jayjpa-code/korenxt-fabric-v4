@@ -8,7 +8,7 @@ This is the maintained operating plan for the all-Studio kit, the FABPay and Apa
 | --- | --- |
 | Principal coordinator | Review the current repo, build identity and parity register. Assign use cases, dependencies, files and QA owners. Resolve ownership conflicts, sequence integration and report blocked gates. |
 | Product and native mapping | Record fields, actions, state, role, native source and acceptance criteria. Give engineers a scoped use case and QA a role-specific test card. |
-| Kasturi and design | Own shared shells, components, theme, channel patterns and bank profiles. Review any shared design change and the shipped component mounts. |
+| Kasturi and design | Own the Angular staff theme overlay, approved channel patterns and bank profiles. Pair the clean and styled Angular builds and verify shipped styling and control semantics. |
 | Studio engineering | Deliver individual use cases across all seven Studios and shared workspaces. Use dedicated Payment Hub and Apache LOS integration tracks. Keep implementations linked to register entries. |
 | Architecture and FABAPI | Own shared contracts, explicit scoped bindings and downstream handoffs. Verify source pins, native actor and tenant scope, request and response behavior and outcome readbacks. |
 | Independent QA | Run parity and binding tests in isolated banks, record evidence and review results independently of implementation. Test connected, simulated and fixture behavior separately. |
@@ -23,6 +23,8 @@ This is the maintained operating plan for the all-Studio kit, the FABPay and Apa
 5. Send each reviewable slice with a stable URL, feature and native comparison notes, role cards and clear evidence. Continue development in a separate candidate environment while the owner tests. Use the [release template](../releases/REVIEW_BUILD_TEMPLATE.md).
 
 ## Delivery gates
+
+The Bank A Angular staff continuation starts with backend qualification, the native staff entry and a verified owner launcher. Finance and native Reports follow, then BSP evidence and broader native workloads. Apply the [staff architecture decision](../architecture/BANK_A_ANGULAR_STAFF.md). The prior React wave evidence remains available for comparison.
 
 | Gate | Exit evidence |
 | --- | --- |
