@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
 import { DateInput } from '@astryxdesign/core/DateInput';
 import type { DateInputProps } from '@astryxdesign/core/DateInput';
+import { Selector } from '@astryxdesign/core/Selector';
 import { HStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -75,6 +76,9 @@ interface JournalEntry {
   amount: string;
   currency: string;
   reversed: boolean;
+  submittedOnDate: string | null;
+  type: string | null;
+  createdBy: string | null;
 }
 
 interface JournalPage {
@@ -88,14 +92,26 @@ interface JournalPage {
 
 interface AccountsResult {
   readAt: string;
-  accounts: { id: string; code: string; name: string; type: string; usage: string; disabled: boolean }[];
+  accounts: { id: string; code: string; name: string; type: string; usage: string; disabled: boolean;
+    manualEntriesAllowed: boolean | null }[];
 }
 
 interface JournalFilters {
   reference: string;
   from?: DateInputProps['value'];
   to?: DateInputProps['value'];
+  submittedOnDateFrom?: DateInputProps['value'];
+  submittedOnDateTo?: DateInputProps['value'];
+  glAccountId: string;
+  entryFilter: string;
 }
+
+const defaultJournalFilters: JournalFilters = { reference: '', glAccountId: '', entryFilter: 'all' };
+const journalEntryTypes = [
+  { value: 'all', label: 'All' },
+  { value: 'manual', label: 'Manual Entries' },
+  { value: 'system', label: 'System Entries', disabled: true },
+];
 
 type ReadResult<T> = { data: T; error?: never } | { data?: never; error: unknown };
 
@@ -152,7 +168,16 @@ interface ConnectedJournalRow extends LedgerRow {
 }
 
 const connectedJournalColumns: LedgerColumn[] = [
-  ...journalColumns.slice(0, 4),
+  { key: 'id', header: 'Entry ID' },
+  { key: 'office', header: 'Office' },
+  { key: 'reference', header: 'Transaction ID' },
+  { key: 'date', header: 'Transaction Date', type: 'date' },
+  { key: 'type', header: 'Type' },
+  { key: 'createdBy', header: 'Created By' },
+  { key: 'submittedOnDate', header: 'Submitted on date', type: 'date' },
+  { key: 'code', header: 'Account Code' },
+  { key: 'name', header: 'Account Name', list: 'title' },
+  { key: 'currency', header: 'Currency' },
   { key: 'debit', header: 'Debit', list: 'hidden', render: (_, row) => {
     const { entry } = row as ConnectedJournalRow;
     return entry.side === 'debit' ? <JournalAmount entry={entry} /> : '—';
@@ -166,19 +191,29 @@ const connectedJournalColumns: LedgerColumn[] = [
 ];
 
 const connectedAccountColumns: LedgerColumn[] = [
-  ...accountColumns,
-  { key: 'usage', header: 'Usage' },
-  { key: 'status', header: 'Status', type: 'status' },
+  { key: 'name', header: 'Account' },
+  { key: 'code', header: 'GL Code' },
+  { key: 'type', header: 'Type' },
+  { key: 'status', header: 'Disabled', type: 'status' },
+  { key: 'manualEntriesAllowed', header: 'Manual Entries Allowed' },
+  { key: 'usage', header: 'Used as' },
 ];
 
 function ConnectedFinance() {
-  const [filters, setFilters] = useState<JournalFilters>({ reference: '' });
-  const [query, setQuery] = useState<JournalFilters & { offset: number }>({ reference: '', offset: 0 });
-  const [rangeError, setRangeError] = useState(false);
-  const parameters = new URLSearchParams({ offset: String(query.offset) });
+  const [filters, setFilters] = useState<JournalFilters>(defaultJournalFilters);
+  const [query, setQuery] = useState<JournalFilters & { offset: number; limit: string }>({
+    ...defaultJournalFilters, offset: 0, limit: '50',
+  });
+  const [rangeError, setRangeError] = useState('');
+  const [chartFilter, setChartFilter] = useState('');
+  const parameters = new URLSearchParams({ offset: String(query.offset), limit: query.limit });
   if (query.reference) parameters.set('reference', query.reference);
   if (query.from) parameters.set('from', query.from);
   if (query.to) parameters.set('to', query.to);
+  if (query.submittedOnDateFrom) parameters.set('submittedOnDateFrom', query.submittedOnDateFrom);
+  if (query.submittedOnDateTo) parameters.set('submittedOnDateTo', query.submittedOnDateTo);
+  if (query.glAccountId) parameters.set('glAccountId', query.glAccountId);
+  if (query.entryFilter === 'manual') parameters.set('manualEntriesOnly', 'true');
 
   const journal = useFinanceRead<JournalPage>(`/finance/journal?${parameters}`);
   const chart = useFinanceRead<AccountsResult>('/finance/accounts');
@@ -191,40 +226,76 @@ function ConnectedFinance() {
     reference: entry.reference,
     name: entry.account,
     code: entry.code,
+    office: page?.office.name,
+    type: entry.type,
+    createdBy: entry.createdBy,
+    submittedOnDate: entry.submittedOnDate,
+    currency: entry.currency,
     state: entry.reversed ? 'reversed' : undefined,
   }));
-  const chartRows: LedgerRow[] = (catalog?.accounts ?? []).map((account) => ({
-    ...account,
-    status: account.disabled ? { label: 'Disabled', tone: 'neutral' } : { label: 'Enabled', tone: 'success' },
-  }));
+  const chartSearch = chartFilter.trim().toLocaleLowerCase();
+  const chartRows: LedgerRow[] = (catalog?.accounts ?? [])
+    .filter(({ name, code, type, usage }) => [name, code, type, usage]
+      .some((value) => value.toLocaleLowerCase().includes(chartSearch)))
+    .map((account) => ({
+      ...account,
+      status: account.disabled ? { label: 'Disabled', tone: 'neutral' } : { label: 'Enabled', tone: 'success' },
+      manualEntriesAllowed: account.manualEntriesAllowed === null ? null : account.manualEntriesAllowed ? 'Yes' : 'No',
+    }));
+  const glAccounts = (catalog?.accounts ?? []).map(({ id, name, code }) => ({ value: id, label: `${name} — ${code}` }));
+
+  function changeDate(field: 'from' | 'to' | 'submittedOnDateFrom' | 'submittedOnDateTo', date: DateInputProps['value']) {
+    setRangeError('');
+    setFilters((current) => ({ ...current, [field]: date }));
+  }
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const invalidRange = Boolean(filters.from && filters.to && filters.from > filters.to);
-    setRangeError(invalidRange);
-    if (invalidRange) return;
-    setQuery({ ...filters, reference: filters.reference.trim(), offset: 0 });
+    const { from, to, submittedOnDateFrom, submittedOnDateTo } = filters;
+    if (from && to && from > to) {
+      setRangeError('Transaction Date From must be on or before Transaction Date To.');
+      return;
+    }
+    if (Boolean(submittedOnDateFrom) !== Boolean(submittedOnDateTo)) {
+      setRangeError('Enter both submitted-on dates to filter the native journal.');
+      return;
+    }
+    if (submittedOnDateFrom && submittedOnDateTo && submittedOnDateFrom > submittedOnDateTo) {
+      setRangeError('Submitted on Date From must be on or before Submitted on Date To.');
+      return;
+    }
+    setQuery((current) => ({ ...filters, reference: filters.reference.trim(), offset: 0, limit: current.limit }));
   }
 
   const canGoBack = Boolean(page && page.offset > 0);
   const canGoForward = Boolean(page && page.offset + page.limit < page.total);
 
   return <>
-    <Section title="Journal entries" asOf={page?.readAt} asOfState={journal.loading ? 'refreshing' : undefined}>
+    <Section title="Search Journal Entries" asOf={page?.readAt} asOfState={journal.loading ? 'refreshing' : undefined}>
       <form className="fabric-workspace-filter" onSubmit={applyFilters} aria-label="Filter journal entries">
-        <TextInput label="Journal reference" value={filters.reference}
-          onChange={(reference) => setFilters((current) => ({ ...current, reference }))} />
         <HStack gap={2} wrap="wrap">
-          <DateInput label="From date" value={filters.from} onChange={(from) => {
-            setRangeError(false);
-            setFilters((current) => ({ ...current, from }));
-          }} />
-          <DateInput label="To date" value={filters.to} onChange={(to) => {
-            setRangeError(false);
-            setFilters((current) => ({ ...current, to }));
-          }} />
+          <Selector label="Office Name" options={page ? [{ value: String(page.office.id), label: page.office.name }] : []}
+            value={page ? String(page.office.id) : undefined} isReadOnly placeholder={journal.loading ? 'Checking office…' : 'Office unavailable'} />
+          <Selector label="GL Account Name or Code" options={[{ value: '', label: 'All accounts' }, ...glAccounts]}
+            isDisabled={!catalog} disabledMessage="The native chart of accounts is unavailable to this session."
+            value={filters.glAccountId} onChange={(glAccountId) => setFilters((current) => ({ ...current, glAccountId }))} hasSearch />
+          <Selector label="Filter" options={journalEntryTypes} value={filters.entryFilter}
+            onChange={(entryFilter) => setFilters((current) => ({ ...current, entryFilter }))}
+            description="System Entries filtering is unavailable in this Fineract version." />
         </HStack>
-        {rangeError && <Banner status="error" role="alert" title="From date must be on or before To date." />}
+        <HStack gap={2} wrap="wrap">
+          <DateInput label="Transaction Date From" value={filters.from} onChange={(value) => changeDate('from', value)} />
+          <DateInput label="Transaction Date To" value={filters.to} onChange={(value) => changeDate('to', value)} />
+          <TextInput label="Transaction ID" value={filters.reference}
+            onChange={(reference) => setFilters((current) => ({ ...current, reference }))} />
+        </HStack>
+        <HStack gap={2} wrap="wrap">
+          <DateInput label="Submitted on Date From" value={filters.submittedOnDateFrom}
+            onChange={(value) => changeDate('submittedOnDateFrom', value)} />
+          <DateInput label="Submitted on Date To" value={filters.submittedOnDateTo}
+            onChange={(value) => changeDate('submittedOnDateTo', value)} />
+        </HStack>
+        {rangeError && <Banner status="error" role="alert" title={rangeError} />}
         <Button type="submit" label="Apply filters" variant="secondary" />
       </form>
       <Text type="supporting" color="secondary" role="status">
@@ -235,18 +306,25 @@ function ConnectedFinance() {
         isLoading={journal.loading} error={journal.result && !page ? ledgerError(journal.result.error, journal.retry) : undefined}
         empty={{ title: 'No matching journal lines', body: 'Try another reference or date range.' }} />
       {!journal.result?.error && <HStack gap={2} wrap="wrap">
+        <Selector label="Items per page" options={['10', '25', '50', '100']} value={query.limit}
+          onChange={(limit) => setQuery((current) => ({ ...current, limit, offset: 0 }))} />
+        <Button label="First page" variant="secondary" isDisabled={!canGoBack} disabledReason="This is the first page."
+          onClick={() => setQuery((current) => ({ ...current, offset: 0 }))} />
         <Button label="Previous page" variant="secondary" isDisabled={!canGoBack} disabledReason="No previous page is available."
           onClick={() => { if (page) setQuery((current) => ({ ...current, offset: Math.max(0, page.offset - page.limit) })); }} />
         <Button label="Next page" variant="secondary" isDisabled={!canGoForward} disabledReason="No next page is available."
           onClick={() => { if (page) setQuery((current) => ({ ...current, offset: page.offset + page.limit })); }} />
+        <Button label="Last page" variant="secondary" isDisabled={!canGoForward} disabledReason="This is the last page."
+          onClick={() => { if (page) setQuery((current) => ({ ...current, offset: Math.floor((page.total - 1) / page.limit) * page.limit })); }} />
       </HStack>}
     </Section>
     <Section title="Chart of accounts" asOf={catalog?.readAt} asOfState={chart.loading ? 'refreshing' : undefined}
       description="Native general ledger account definitions for this bank.">
+      {catalog && <TextInput label="Filter" value={chartFilter} onChange={setChartFilter} hasClear />}
       {chart.loading && <Text type="supporting" color="secondary" role="status">Loading chart of accounts…</Text>}
       <LedgerTable caption="Native chart of accounts" columns={connectedAccountColumns} rows={chartRows} isSelectable={false}
         isLoading={chart.loading} error={chart.result && !catalog ? ledgerError(chart.result.error, chart.retry) : undefined}
-        empty={{ title: 'No general ledger accounts found' }} />
+        empty={{ title: chartSearch ? 'No matching general ledger accounts' : 'No general ledger accounts found' }} />
     </Section>
   </>;
 }

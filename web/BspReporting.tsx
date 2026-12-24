@@ -226,6 +226,7 @@ function ReportEvidence({ referenceDate, source }: { referenceDate: string; sour
 
 function ConnectedEvidence({ referenceDate }: { referenceDate: string }) {
   const [catalogue, setCatalogue] = useState<SourceState<FinanceCatalogue>>({ state: 'loading' });
+  const [selected, setSelected] = useState<string>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -239,15 +240,21 @@ function ConnectedEvidence({ referenceDate }: { referenceDate: string }) {
   }, []);
 
   const reports = catalogue.state === 'ready' ? catalogue.value?.reports : undefined;
-  const sourceReport = Array.isArray(reports) ? evidenceSources.find((candidate) => reports.some(
+  const qualifiedSources = evidenceSources.filter((candidate) => reports?.some(
     (report) => report.key === candidate.key && report.period === 'as-of',
-  )) : undefined;
+  ));
+  const sourceReport = qualifiedSources.find((candidate) => candidate.key === selected) ?? qualifiedSources[0];
   return <Section title="Native source evidence"
     description="Check the scope of an available native accounting report for internal preparation. BSP filings and approvals remain unavailable here.">
     {catalogue.state === 'loading' && <Text type="supporting" role="status">Checking the native report catalogue…</Text>}
     {catalogue.state === 'error' && <Banner status="error" role="alert" title="Native evidence unavailable" description={catalogue.message} />}
     {catalogue.state === 'ready' && !sourceReport && <Text type="supporting">An as-of Balance Sheet or Trial Balance is unavailable for this session.</Text>}
-    {sourceReport && <ReportEvidence key={`${sourceReport.key}:${referenceDate}`} referenceDate={referenceDate} source={sourceReport} />}
+    {sourceReport && <VStack gap={3} hAlign="start">
+      {qualifiedSources.length > 1 && <Selector label="Source report"
+        options={qualifiedSources.map(({ key }) => ({ value: key, label: reports?.find((report) => report.key === key)?.name }))}
+        value={sourceReport.key} onChange={setSelected} />}
+      <ReportEvidence key={`${sourceReport.key}:${referenceDate}`} referenceDate={referenceDate} source={sourceReport} />
+    </VStack>}
   </Section>;
 }
 

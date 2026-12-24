@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
+import { DateInput } from '@astryxdesign/core/DateInput';
+import type { DateInputProps } from '@astryxdesign/core/DateInput';
 import { FormLayout } from '@astryxdesign/core/FormLayout';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Link } from '@astryxdesign/core/Link';
@@ -157,14 +159,20 @@ function ReferenceReports() {
 
 type InstalledReport = {
   key: string;
+  id: number;
   name: string;
+  type: string;
+  category: string | null;
   description: string;
-  period: 'range' | 'as-of' | 'none';
+  period: 'range' | 'as-of';
 };
+
+type ReportOffice = { id: number; name: string };
 
 type ReportResult = {
   name: string;
-  office: { id: number; name: string };
+  reportId: number;
+  office: ReportOffice;
   readAt: string;
   currency: string | null;
   parameters: { from?: string; to?: string };
@@ -172,7 +180,7 @@ type ReportResult = {
   rows: (string | null)[][];
 };
 
-type Catalogue = { status: 'loading' } | { status: 'loaded'; reports: InstalledReport[] } | { status: 'failed'; error: unknown };
+type Catalogue = { status: 'loading' } | { status: 'loaded'; reports: InstalledReport[]; office?: ReportOffice } | { status: 'failed'; error: unknown };
 type Run = { status: 'idle' } | { status: 'running' } | { status: 'failed'; error: unknown }
   | { status: 'complete'; result: ReportResult; exportPath: string };
 
@@ -201,8 +209,8 @@ function ReportResults({ result, exportPath }: { result: ReportResult; exportPat
   return <Section title={result.name} asOf={result.readAt} count={result.rows.length}>
     <VStack gap={3}>
       <HStack gap={3} wrap="wrap" vAlign="center">
-        <Text type="supporting">{[result.office.name, result.currency, period].filter(Boolean).join(' · ')}</Text>
-        <Link href={exportPath} download>Download CSV</Link>
+        <Text type="supporting">{[result.office.name, result.currency, period, `Report ID ${result.reportId}`].filter(Boolean).join(' · ')}</Text>
+        <Link href={exportPath} download>Export CSV</Link>
       </HStack>
       <LedgerTable caption={result.name} columns={columns} rows={rows} layout="table" isSelectable={false}
         empty={{ title: 'No rows returned', body: 'The native report returned no records for this selection.' }} />
@@ -210,23 +218,22 @@ function ReportResults({ result, exportPath }: { result: ReportResult; exportPat
   </Section>;
 }
 
-function RunReport({ report }: { report: InstalledReport }) {
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+function RunReport({ report, office, onCancel }: { report: InstalledReport; office?: ReportOffice; onCancel: () => void }) {
+  const [from, setFrom] = useState<DateInputProps['value']>();
+  const [to, setTo] = useState<DateInputProps['value']>();
   const [showDateErrors, setShowDateErrors] = useState(false);
   const [run, setRun] = useState<Run>({ status: 'idle' });
   const active = useRef<AbortController>(null);
   const range = report.period === 'range';
-  const needsEnd = report.period !== 'none';
-  const fromDate = from.trim();
-  const toDate = to.trim();
+  const fromDate = from ?? '';
+  const toDate = to ?? '';
   const fromError = range && !validDate(fromDate) ? 'Enter a valid start date in YYYY-MM-DD format.' : undefined;
-  const toError = needsEnd && !validDate(toDate) ? 'Enter a valid date in YYYY-MM-DD format.'
+  const toError = !validDate(toDate) ? 'Enter a valid date in YYYY-MM-DD format.'
     : range && !fromError && fromDate > toDate ? 'The end date must be on or after the start date.' : undefined;
 
   useEffect(() => () => active.current?.abort(), []);
 
-  function changeDate(setDate: (value: string) => void, value: string) {
+  function changeDate(setDate: (value: DateInputProps['value']) => void, value: DateInputProps['value']) {
     active.current?.abort();
     active.current = null;
     setDate(value);
@@ -244,7 +251,7 @@ function RunReport({ report }: { report: InstalledReport }) {
     setRun({ status: 'running' });
     const query = new URLSearchParams();
     if (range) query.set('from', fromDate);
-    if (needsEnd) query.set('to', toDate);
+    query.set('to', toDate);
     const path = `/finance/reports/${encodeURIComponent(report.key)}`;
     const reportPath = query.size ? `${path}?${query}` : path;
     query.set('format', 'csv');
@@ -262,15 +269,20 @@ function RunReport({ report }: { report: InstalledReport }) {
     {report.description && <Text type="supporting">{report.description}</Text>}
     <form onSubmit={submit} noValidate aria-busy={run.status === 'running'}>
       <VStack gap={3} hAlign="start">
-        {needsEnd && <FormLayout direction="horizontal" defaultOptionality="required" className="fabric-report-filters">
-          {range && <TextInput label="From date" placeholder="YYYY-MM-DD" value={from}
+        <FormLayout direction="horizontal" defaultOptionality="required" className="fabric-report-filters">
+          {range && <DateInput label="Start Date" value={from}
             onChange={(value) => changeDate(setFrom, value)}
             status={showDateErrors && fromError ? { type: 'error', message: fromError } : undefined} />}
-          <TextInput label={range ? 'To date' : 'As-of date'} placeholder="YYYY-MM-DD" value={to}
+          <DateInput label="End Date" value={to}
             onChange={(value) => changeDate(setTo, value)}
             status={showDateErrors && toError ? { type: 'error', message: toError } : undefined} />
-        </FormLayout>}
-        <Button type="submit" label="Run report" isLoading={run.status === 'running'} busyLabel="Running report…" />
+          {office && <Selector label="Office" options={[{ value: String(office.id), label: office.name }]}
+            value={String(office.id)} isReadOnly />}
+        </FormLayout>
+        <HStack gap={3} wrap="wrap">
+          <Button type="button" variant="secondary" label="Cancel" onClick={onCancel} />
+          <Button type="submit" label="Run Report" isLoading={run.status === 'running'} busyLabel="Running report…" />
+        </HStack>
       </VStack>
     </form>
     {run.status === 'failed' && <ReportFailure error={run.error} />}
@@ -278,13 +290,28 @@ function RunReport({ report }: { report: InstalledReport }) {
   </VStack>;
 }
 
-function ReportSelection({ reports }: { reports: InstalledReport[] }) {
-  const [selected, setSelected] = useState(reports[0].key);
-  const report = reports.find(({ key }) => key === selected) ?? reports[0];
+const reportCatalogueColumns = [
+  { key: 'name', header: 'Name' },
+  { key: 'type', header: 'Type' },
+  { key: 'category', header: 'Category' },
+];
+
+function ReportSelection({ reports, office }: { reports: InstalledReport[]; office?: ReportOffice }) {
+  const [selected, setSelected] = useState<string>();
+  const [filter, setFilter] = useState('');
+  const report = reports.find(({ key }) => key === selected);
+  if (report) return <Section title={report.name}>
+    <RunReport key={report.key} report={report} office={office} onCancel={() => setSelected(undefined)} />
+  </Section>;
+  const search = filter.trim().toLocaleLowerCase();
+  const rows = reports.filter(({ name, type, category }) => [name, type, category ?? '']
+    .some((value) => value.toLocaleLowerCase().includes(search)))
+    .map(({ id, ...details }) => ({ ...details, id: String(id) }));
   return <VStack gap={4}>
-    <Selector label="Report" options={reports.map(({ key, name }) => ({ value: key, label: name }))}
-      value={report.key} onChange={setSelected} hasSearch={reports.length > 5} width="min(100%, 26rem)" />
-    <RunReport key={report.key} report={report} />
+    <TextInput label="Filter" type="search" value={filter} onChange={setFilter} hasClear />
+    <LedgerTable caption="Installed reports" columns={reportCatalogueColumns} rows={rows} isSelectable={false}
+      onOpenRow={(row) => { if (typeof row.key === 'string') setSelected(row.key); }}
+      empty={{ title: 'No matching installed reports' }} />
   </VStack>;
 }
 
@@ -294,8 +321,8 @@ function ConnectedReports() {
 
   useEffect(() => {
     const controller = new AbortController();
-    request<{ reports: InstalledReport[] }>('/finance/reports', { signal: controller.signal }).then(
-      ({ reports }) => { if (!controller.signal.aborted) setCatalogue({ status: 'loaded', reports }); },
+    request<{ reports: InstalledReport[]; office?: ReportOffice }>('/finance/reports', { signal: controller.signal }).then(
+      ({ reports, office }) => { if (!controller.signal.aborted) setCatalogue({ status: 'loaded', reports, office }); },
       (error: unknown) => { if (!controller.signal.aborted) setCatalogue({ status: 'failed', error }); },
     );
     return () => controller.abort();
@@ -312,7 +339,7 @@ function ConnectedReports() {
     </HStack>}
     {catalogue.status === 'failed' && <ReportFailure error={catalogue.error} onRetry={retry} />}
     {catalogue.status === 'loaded' && (catalogue.reports.length > 0
-      ? <ReportSelection reports={catalogue.reports} />
+      ? <ReportSelection reports={catalogue.reports} office={catalogue.office} />
       : <Text role="status">No qualified reports are available for your role.</Text>)}
   </Section>;
 }

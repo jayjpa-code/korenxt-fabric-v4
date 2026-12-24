@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { ApiError } from './api-error.mjs';
 
 const pageSize = 25;
+const journalPageSizes = ['10', '25', '50', '100'];
 const approval = {
   'trial-balance': {
     name: 'Trial Balance Summary Report', period: 'as-of',
@@ -20,9 +21,9 @@ const approval = {
   },
 };
 
-const reportFields = 'id,reportName,reportType,useReport';
+const reportFields = 'id,reportName,reportType,reportCategory,useReport';
 const reportPermissions = ['REPORTING_SUPER_USER', 'ALL_FUNCTIONS_READ', 'ALL_FUNCTIONS'];
-const journalFields = 'id,officeId,glAccountName,glAccountCode,transactionDate,entryType,amount,transactionId,reversed,currency';
+const journalFields = 'id,officeId,glAccountId,glAccountName,glAccountCode,glAccountType,transactionDate,submittedOnDate,createdByUserName,manualEntry,entryType,amount,transactionId,reversed,currency';
 
 function validatedParams(params, allowed) {
   const result = Object.create(null);
@@ -36,7 +37,7 @@ function validatedParams(params, allowed) {
 }
 
 function isoDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (typeof value !== 'string' || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + 'T00:00:00Z');
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
@@ -56,22 +57,34 @@ function validId(id) {
   return Number.isSafeInteger(id) && id > 0;
 }
 
-function journalEntry(row, id) {
+function nativeDate(value) {
+  return Array.isArray(value)
+    ? value.map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0')).join('-')
+    : value;
+}
+
+function journalEntry(row, id, { glAccountId, manualEntriesOnly }) {
   if (row?.officeId !== id) throw new ApiError(502, 'The native journal did not match the requested office.');
-  const date = Array.isArray(row.transactionDate)
-    ? row.transactionDate.map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0')).join('-')
-    : row.transactionDate;
+  if ((glAccountId && String(row.glAccountId) !== glAccountId) ||
+    (manualEntriesOnly && row.manualEntry !== true)) {
+    throw new ApiError(502, 'The native journal did not match the requested filters.');
+  }
+  const date = nativeDate(row.transactionDate);
+  const submittedOnDate = nativeDate(row.submittedOnDate);
   const side = row.entryType?.value?.toLowerCase();
   const amount = row.amount;
   const currency = row.currency?.code;
-  if (!validId(row.id) || !isoDate(date) || !['debit', 'credit'].includes(side) ||
+  if (!validId(row.id) || !isoDate(date) || (submittedOnDate != null && !isoDate(submittedOnDate)) ||
+    !['debit', 'credit'].includes(side) ||
     typeof amount !== 'string' || !/^-?\d+(?:\.\d+)?$/.test(amount) || !/^[A-Z]{3}$/.test(currency ?? '') ||
     typeof row.reversed !== 'boolean') {
     throw new ApiError(502, 'Fineract returned an incomplete journal entry.');
   }
   return {
     id: String(row.id), date, reference: row.transactionId, account: row.glAccountName, code: row.glAccountCode,
-    side, amount, currency, reversed: row.reversed,
+    side, amount, currency, reversed: row.reversed, submittedOnDate: submittedOnDate ?? null,
+    type: typeof row.glAccountType?.value === 'string' ? row.glAccountType.value : null,
+    createdBy: typeof row.createdByUserName === 'string' ? row.createdByUserName : null,
   };
 }
 
@@ -119,31 +132,49 @@ export function createFinanceBindings(read) {
   }
 
   async function journal(params, actor) {
-    const { offset = '0', from, to, reference } = validatedParams(params, ['offset', 'from', 'to', 'reference']);
+    const {
+      offset = '0', limit = String(pageSize), from, to, reference, glAccountId, manualEntriesOnly,
+      submittedOnDateFrom, submittedOnDateTo,
+    } = validatedParams(params, ['offset', 'limit', 'from', 'to', 'reference', 'glAccountId', 'manualEntriesOnly',
+      'submittedOnDateFrom', 'submittedOnDateTo']);
     requirePeriod(from, to);
-    if (!/^\d{1,5}$/.test(offset) || Number(offset) % pageSize !== 0 ||
+    requirePeriod(submittedOnDateFrom, submittedOnDateTo);
+    // Fineract 1.16.1 branches on the transaction date when only one submitted-on bound is supplied.
+    if (Boolean(submittedOnDateFrom) !== Boolean(submittedOnDateTo)) {
+      throw new ApiError(400, 'Enter both submitted-on dates to filter the native journal.');
+    }
+    if (!journalPageSizes.includes(limit) || !/^\d{1,9}$/.test(offset) || Number(offset) % Number(limit) !== 0 ||
+      (glAccountId && (!/^\d+$/.test(glAccountId) || !validId(Number(glAccountId)) || String(Number(glAccountId)) !== glAccountId)) ||
+      (manualEntriesOnly && manualEntriesOnly !== 'true') ||
       (reference && !/^[a-zA-Z0-9_:/.-]{1,64}$/.test(reference))) {
-      throw new ApiError(400, 'The page offset or transaction reference is invalid.');
+      throw new ApiError(400, 'A journal filter or page option is invalid.');
     }
     const office = await ownOffice(actor);
     const query = new URLSearchParams({
-      officeId: String(office.id), limit: String(pageSize), offset, fields: journalFields,
+      officeId: String(office.id), limit, offset, fields: journalFields,
       orderBy: 'id', sortOrder: 'DESC',
     });
-    if (from || to) {
+    if (from || to || submittedOnDateFrom) {
       query.set('dateFormat', 'yyyy-MM-dd');
       query.set('locale', 'en');
       if (from) query.set('fromDate', from);
       if (to) query.set('toDate', to);
+      if (submittedOnDateFrom) {
+        query.set('submittedOnDateFrom', submittedOnDateFrom);
+        query.set('submittedOnDateTo', submittedOnDateTo);
+      }
     }
     if (reference) query.set('transactionId', reference);
+    if (glAccountId) query.set('glAccountId', glAccountId);
+    if (manualEntriesOnly) query.set('manualEntriesOnly', manualEntriesOnly);
     const data = await read('journalentries?' + query, actor, { maxBytes: 1_048_576 });
     const entries = collection(data?.pageItems, 'journal');
     const total = data.totalFilteredRecords;
-    if (!Number.isSafeInteger(total) || total < 0 || entries.length > pageSize || total < entries.length) {
+    if (!Number.isSafeInteger(total) || total < 0 || entries.length > Number(limit) || total < entries.length) {
       throw new ApiError(502, 'Fineract returned inconsistent journal pagination.');
     }
-    return { office, offset: Number(offset), limit: pageSize, total, entries: entries.map(row => journalEntry(row, office.id)),
+    return { office, offset: Number(offset), limit: Number(limit), total,
+      entries: entries.map(row => journalEntry(row, office.id, { glAccountId, manualEntriesOnly })),
       readAt: new Date().toISOString() };
   }
 
@@ -157,7 +188,8 @@ export function createFinanceBindings(read) {
           throw new ApiError(502, 'Fineract returned an incomplete general ledger account.');
         }
         return { id: String(row.id), code: row.glCode, name: row.name, type: row.type?.value ?? '',
-          usage: row.usage?.value ?? '', disabled: row.disabled };
+          usage: row.usage?.value ?? '', disabled: row.disabled,
+          manualEntriesAllowed: typeof row.manualEntriesAllowed === 'boolean' ? row.manualEntriesAllowed : null };
       }),
     };
   }
@@ -185,9 +217,10 @@ export function createFinanceBindings(read) {
     const records = await installed(actor);
     const reports = await Promise.all(permitted.map(async ([key, report]) => {
       const entry = await match(report, records, actor);
-      return entry ? { key, name: report.name, period: report.period, description: report.description } : null;
+      return entry ? { key, id: entry.id, name: report.name, type: entry.reportType,
+        category: entry.reportCategory ?? null, period: report.period, description: report.description } : null;
     }));
-    return { reports: reports.filter(Boolean) };
+    return { office, reports: reports.filter(Boolean) };
   }
 
   async function runReport(key, params, actor) {
