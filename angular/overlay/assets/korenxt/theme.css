@@ -74,12 +74,12 @@
   box-shadow: 0 0 0 1px var(--kn-border);
 }
 
-[data-korenxt-theme] #login-form .login-button-first {
+:root[data-korenxt-theme] mifosx-login-form #login-form button.login-button-first[mat-raised-button] {
   background-color: var(--kn-interaction);
   color: var(--kn-on-interaction);
 }
 
-[data-korenxt-theme] #login-form .login-button-first:disabled {
+:root[data-korenxt-theme] mifosx-login-form #login-form button.login-button-first[mat-raised-button]:disabled {
   background-color: var(--kn-lifted);
   color: var(--kn-subtle);
 }
