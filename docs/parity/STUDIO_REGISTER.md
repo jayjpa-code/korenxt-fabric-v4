@@ -17,6 +17,7 @@ The [seed register](STUDIO_REGISTER.csv) starts with the all-Studio parity kit a
 
 ## Connected acceptance
 
+- **Bank A owner gate.** Qualify the selected [Bank A journeys](BANK_A_REVIEW_SCOPE.md) with the native actor, actual outputs and exact served build. After owner acceptance, compare equivalent Bank B personas and viewports privately using the approved Bank A release image and shared template.
 - **FABCore and FABranch.** Compare native inputs, payment options, business date and amount precision. Prove authorized browser posting, audit, journal and native receipt where qualified. Record unknown outcomes and reconcile the original before another submission.
 - **FABON and channels.** Test allowed fields and linked context for the actual customer/staff/field persona. Include own-account or assigned-scope denials with two bank profiles.
 - **FABAPI and FAB FLOW.** Prove explicit binding and correct actor, bank and state. Confirm approved handoffs, denials and exception routing across Studios.

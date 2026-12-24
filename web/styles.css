@@ -38,6 +38,17 @@
 
 /* Custom LedgerTable renderers preserve decimal strings until formatting. */
 .fabric-money-ledger :is(th, td):last-child:not([colspan]) { text-align: end; }
+.fabric-loan-summary :is(th, td)[data-type='text'] ~ [data-type='text'] {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fabric-savings-transactions :is(th, td):nth-last-child(-n + 4):not(:last-child):not([colspan]) {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 
 /* The pinned AppShell supplies presentation-only actions for its showcase.
    Fabric exposes the wired actions for the current review in the page header. */
@@ -47,4 +58,82 @@
 .kasturi-shell-who > :first-child:not(.kasturi-shell-user),
 .kasturi-status-keys {
   display: none;
+}
+
+.fabric-client-general {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--spacing-4);
+  padding: var(--spacing-4);
+}
+
+.fabric-client-fields {
+  display: grid;
+  align-content: start;
+  margin: 0;
+}
+
+.fabric-client-fields > div {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) minmax(0, 2fr);
+  gap: var(--spacing-3);
+  padding-block: var(--spacing-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.fabric-client-fields dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+:is(.fabric-savings-general, .fabric-account-general) .fabric-client-fields > div {
+  padding-inline: var(--spacing-3);
+}
+
+:is(.fabric-savings-general, .fabric-account-general) dd[data-format='money'] {
+  text-align: end;
+  white-space: nowrap;
+  overflow-x: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 420px) {
+  :is(.fabric-savings-general, .fabric-account-general) .fabric-client-fields > div:has(dd[data-format='money']) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spacing-1);
+  }
+}
+
+.fabric-workspace-filter {
+  display: grid;
+  justify-items: start;
+  gap: var(--spacing-2);
+  margin-block: var(--spacing-3);
+}
+
+.fabric-workspace-filter > :first-child {
+  width: min(100%, 25rem);
+}
+
+.fabric-report-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: var(--spacing-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fabric-report-item {
+  min-width: 0;
+  padding: var(--spacing-4);
+  border: 1px solid var(--color-border, color-mix(in srgb, var(--color-accent) 18%, transparent));
+  background: var(--color-background-surface);
+}
+
+.fabric-report-metadata {
+  display: grid;
+  gap: var(--spacing-2);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
 }
