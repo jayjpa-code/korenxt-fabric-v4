@@ -1,5 +1,6 @@
 export type Mode = 'preview' | 'connected';
 export type AccountKind = 'savings' | 'loans';
+export type SavingsAction = 'deposit' | 'withdrawal';
 
 export interface BankProfile {
   id: string;
@@ -14,6 +15,8 @@ export interface BankProfile {
 export interface StaffUser {
   name: string;
   role: string;
+  savingsActions?: SavingsAction[];
+  savingsWritesEnabled?: boolean;
 }
 
 export interface Session {
@@ -33,9 +36,32 @@ export interface Client {
 
 export interface Transaction {
   id: number;
+  paymentTypeId?: number;
   date: string;
   type: string;
   amount: string | number | null;
+}
+
+export interface SavingsTransactionRecord {
+  id: number;
+  accountNo: string;
+  transactionType: string;
+  date: string;
+  currency: string;
+  currencyLabel: string;
+  amount: string;
+  runningBalance: string | null;
+  reversed: boolean;
+  reversal: boolean;
+  note: string | null;
+  paymentDetails: {
+    paymentType: string | null;
+    accountNumber: string | null;
+    checkNumber: string | null;
+    routingCode: string | null;
+    receiptNumber: string | null;
+    bankNumber: string | null;
+  } | null;
 }
 
 export interface Account {
@@ -55,9 +81,63 @@ export interface ClientRecord {
   restricted?: { savings: boolean; loans: boolean };
 }
 
+export interface ClientProfileRecord {
+  client: Client;
+  general: {
+    externalId: string | null;
+    activationDate: string | null;
+    staffName: string | null;
+    groups: string[];
+    clientType: string | null;
+    mobileNo: string | null;
+    emailAddress: string | null;
+  };
+}
+
 export interface AccountRecord {
   account: Account;
   kind: AccountKind;
+}
+
+export interface AccountGeneralField {
+  label: string;
+  value: string | number | null;
+  format: 'text' | 'identifier' | 'date' | 'money' | 'rate' | 'decimal' | 'integer';
+}
+
+export interface SavingsGeneralRecord {
+  accountNo: string;
+  productName: string;
+  status: string;
+  holder?: string;
+  holderAccountNo?: string;
+  currency: string;
+  overview: AccountGeneralField[] | null;
+  details: AccountGeneralField[];
+  performance: AccountGeneralField[] | null;
+  summary: AccountGeneralField[];
+}
+
+type LoanSummaryRow = {
+  label: string;
+  original: string | null;
+  paid: string | null;
+  waived: string | null;
+  writtenOff: string | null;
+  outstanding: string | null;
+  overdue: string | null;
+  adjustments?: string;
+};
+
+export interface LoanGeneralRecord {
+  accountNo: string;
+  productName: string;
+  status: string;
+  currency: string;
+  performance: AccountGeneralField[] | null;
+  summary: { showCreditAdjustments: boolean; rows: LoanSummaryRow[] } | null;
+  details: AccountGeneralField[];
+  purpose: AccountGeneralField[] | null;
 }
 
 export class RequestError extends Error {

@@ -14,11 +14,48 @@ import { AppShell, Button, KasturiPortals, KpiTile, LedgerTable, Money, Section,
 import type { LedgerColumn, LedgerRow, StatusChipProps } from '@mifos/kasturi';
 import { kasturiTheme } from '@mifos/kasturi/theme';
 import { request, RequestError } from './api';
-import type { Account, AccountKind, AccountRecord, BankProfile, Client, ClientRecord, Session } from './api';
+import type { Account, AccountKind, AccountRecord, BankProfile, Client, ClientProfileRecord, ClientRecord, LoanGeneralRecord, SavingsAction, SavingsGeneralRecord, SavingsTransactionRecord, Session } from './api';
+import { ClientGeneral } from './ClientGeneral';
+import { SavingsActions } from './SavingsActions';
+import type { SavingsAttempt } from './SavingsActions';
+import { SavingsGeneral } from './SavingsGeneral';
+import { SavingsTransactionDetails } from './SavingsTransactionDetails';
+import { LoanGeneral } from './LoanGeneral';
 
 type Navigate = (path: string, replace?: boolean) => void;
 type StaffSession = Session & { user: NonNullable<Session['user']> };
 type Load<T> = { data: T; readAt: string; error?: never } | { data?: never; readAt?: never; error: Error };
+
+const nativeSavingsActions = ['deposit', 'withdrawal'] as const satisfies readonly SavingsAction[];
+
+function savingsLockKey(bankId: string, accountPath: string) {
+  return `fabric:savings-review:${bankId}:${accountPath}`;
+}
+
+function readSavingsLock(key: string): SavingsAttempt | undefined {
+  try {
+    const saved = sessionStorage.getItem(key);
+    if (!saved) return;
+    if (saved === 'deposit' || saved === 'withdrawal') return { command: saved, stage: 'unknown' };
+    const { command, requestReference } = JSON.parse(saved);
+    if (command === 'deposit' || command === 'withdrawal') {
+      return { command, stage: 'unknown', requestReference: typeof requestReference === 'string' ? requestReference : undefined };
+    }
+  } catch {
+    // The in-memory review state still protects the current page.
+  }
+}
+
+function storeSavingsLock(key: string, attempt?: SavingsAttempt) {
+  try {
+    if (attempt) sessionStorage.setItem(key, JSON.stringify({
+      command: attempt.command, requestReference: attempt.requestReference,
+    }));
+    else sessionStorage.removeItem(key);
+  } catch {
+    // The in-memory review state still protects the current page.
+  }
+}
 
 const clientPortal = KasturiPortals.find(({ id }) => id === 'clients')!;
 const portals = [{ ...clientPortal, nav: [['Find', [['clients', 'All clients']]]] as typeof clientPortal.nav }];
@@ -272,7 +309,9 @@ function ClientDetails({ record, navigate, readAt }: { record: ClientRecord; nav
   </>;
 }
 
-function AccountDetails({ account, kind, readAt }: { account: Account; kind: AccountKind; readAt: string }) {
+function AccountDetails({ account, kind, readAt, transactionPath, navigate }: {
+  account: Account; kind: AccountKind; readAt: string; transactionPath?: string; navigate: Navigate;
+}) {
   const savings = kind === 'savings';
   const label = savings ? 'Ledger balance' : 'Outstanding balance';
   const list = account.transactions;
@@ -282,7 +321,13 @@ function AccountDetails({ account, kind, readAt }: { account: Account; kind: Acc
   }));
   const columns: LedgerColumn[] = [
     { key: 'date', header: 'Date', type: 'date' },
-    { key: 'ref', header: 'Reference', type: 'id' },
+    transactionPath
+      ? { key: 'ref', header: 'Reference', list: 'title', render: value => (
+        <RecordLink to={`${transactionPath}/${String(value)}`} navigate={navigate}>
+          <code data-kasturi-id="">Transaction {String(value)}</code>
+        </RecordLink>
+      ) }
+      : { key: 'ref', header: 'Reference', type: 'id' },
     { key: 'type', header: 'Type' },
     { key: 'amount', header: 'Amount', list: 'amount', render: (value, row) => <Amount value={value as Account['balance']} currency={row.currency} /> },
   ];
@@ -304,6 +349,7 @@ function Workspace({ session, url, navigate, onSignedOut }: {
 }) {
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<Error>();
+  const [savingsAttempts, setSavingsAttempts] = useState<Partial<Record<string, SavingsAttempt>>>({});
   async function signOut() {
     setSigningOut(true);
     setSignOutError(undefined);
@@ -316,34 +362,77 @@ function Workspace({ session, url, navigate, onSignedOut }: {
       setSigningOut(false);
     }
   }
-  const route = /^\/clients\/([1-9]\d*)(?:\/(savings|loans)\/([1-9]\d*))?\/?$/.exec(url.pathname);
+  const savingsRoute = /^\/clients\/([1-9]\d*)\/(savings)\/([1-9]\d*)\/actions\/(deposit|withdrawal)\/?$/.exec(url.pathname);
+  const transactionRoute = /^\/clients\/([1-9]\d*)\/(savings)\/([1-9]\d*)\/transactions\/([1-9]\d*)\/?$/.exec(url.pathname);
+  const savingsGeneralRoute = /^\/clients\/([1-9]\d*)\/(savings)\/([1-9]\d*)\/general\/?$/.exec(url.pathname);
+  const loanGeneralRoute = /^\/clients\/([1-9]\d*)\/(loans)\/([1-9]\d*)\/general\/?$/.exec(url.pathname);
+  const accountGeneralRoute = savingsGeneralRoute ?? loanGeneralRoute;
+  const generalRoute = /^\/clients\/([1-9]\d*)\/general\/?$/.exec(url.pathname);
+  const route = savingsRoute ?? transactionRoute ?? accountGeneralRoute ?? generalRoute
+    ?? /^\/clients\/([1-9]\d*)(?:\/(savings|loans)\/([1-9]\d*))?\/?$/.exec(url.pathname);
   const directory = /^\/(?:clients\/?)?$/.test(url.pathname);
   const kind = route?.[2] as AccountKind | undefined;
-  const clientRequest = useRead<ClientRecord>(route && !kind ? `/clients/${route[1]}` : null);
-  const accountRequest = useRead<AccountRecord>(route && kind ? `/clients/${route[1]}/${kind}/${route[3]}` : null);
+  const clientRequest = useRead<ClientRecord>(route && !kind && !generalRoute ? `/clients/${route[1]}` : null);
+  const profileRequest = useRead<ClientProfileRecord>(generalRoute ? `/clients/${generalRoute[1]}?view=general` : null);
+  const accountPath = route && kind ? `/clients/${route[1]}/${kind}/${route[3]}` : null;
+  const accountRequest = useRead<AccountRecord>(accountGeneralRoute || transactionRoute ? null : accountPath);
+  const savingsGeneralRequest = useRead<SavingsGeneralRecord>(savingsGeneralRoute ? `${accountPath}?view=general` : null);
+  const loanGeneralRequest = useRead<LoanGeneralRecord>(loanGeneralRoute ? `${accountPath}?view=general` : null);
+  const transactionRequest = useRead<SavingsTransactionRecord>(
+    transactionRoute ? `${accountPath}/transactions/${transactionRoute[4]}` : null,
+  );
+  const savingsActions = nativeSavingsActions.filter((action) => session.user.savingsActions?.includes(action));
+  const command = savingsRoute?.[4] as SavingsAction | undefined;
+  const lockKey = accountPath && kind === 'savings' ? savingsLockKey(session.profile.id, accountPath) : null;
   const client = clientRequest.result?.data;
+  const profile = profileRequest.result?.data;
+  const clientIdentity = client?.client ?? profile?.client;
   const account = accountRequest.result?.data?.account;
+  const savingsGeneral = savingsGeneralRequest.result?.data;
+  const loanGeneral = loanGeneralRequest.result?.data;
+  const transaction = transactionRequest.result?.data;
+  const accountIdentity = account ?? savingsGeneral ?? loanGeneral;
   const accountType = kind === 'savings' ? 'Savings account' : 'Loan account';
-  const title = account?.productName ?? client?.client.displayName ?? (directory ? 'Client directory' : kind ? accountType : route ? 'Client 360' : 'Page unavailable');
-  const status = account?.status ?? client?.client.status;
+  const actionTitle = command === 'deposit' ? 'Deposit Money To Saving Account' : 'Withdraw Money From Saving Account';
+  const title = command ? actionTitle : transactionRoute ? 'Savings transaction'
+    : accountIdentity?.productName ?? clientIdentity?.displayName
+      ?? (directory ? 'Client directory' : kind ? accountType : route ? 'Client 360' : 'Page unavailable');
+  const status = accountIdentity?.status ?? clientIdentity?.status;
   const crumbs = ['FABCore', 'Clients', 'All clients'];
   if (route) crumbs.push('Client 360');
+  if (generalRoute) crumbs.push('General');
   if (kind) crumbs.push(accountType);
-  const meta = account ? [accountType, account.currency ?? session.profile.currency]
-    : client ? [client.client.officeName] : [session.profile.name];
-  const current = kind ? accountRequest : clientRequest;
+  if (accountGeneralRoute) crumbs.push('General');
+  if (transactionRoute) crumbs.push('Transaction details');
+  if (command) crumbs.push(actionTitle);
+  const meta = savingsGeneral?.holder ? [accountType, `Client Name: ${savingsGeneral.holder}`, savingsGeneral.holderAccountNo, savingsGeneral.currency].filter((value): value is string => Boolean(value))
+    : transaction ? [accountType, transaction.accountNo, transaction.currency]
+    : accountIdentity ? [accountType, accountIdentity.currency ?? session.profile.currency]
+    : clientIdentity ? [clientIdentity.officeName] : [session.profile.name];
+  const current = transactionRoute ? transactionRequest : loanGeneralRoute ? loanGeneralRequest : savingsGeneralRoute ? savingsGeneralRequest
+    : kind ? accountRequest : generalRoute ? profileRequest : clientRequest;
   const preview = session.mode === 'preview';
+  const showAccountTabs = !preview && Boolean(kind) && !command && !transactionRoute;
+  const returnToAccount = Boolean(command || transactionRoute);
+  const writesEnabled = session.user.savingsWritesEnabled === true;
+  const deniedAction = Boolean(command && (!writesEnabled || !savingsActions.includes(command)));
   return <AppShell
     portal="clients" nav="clients" portals={portals}
     onNavigate={() => navigate('/clients')}
     institution={{ name: session.profile.name }} user={session.user}
     environment={`${preview ? 'Preview' : 'Synthetic · Connected'} · Powered by KoreNXT`}
     version={session.build?.slice(0, 12)}
-    crumbs={crumbs} title={title} titleId={account?.accountNo ?? client?.client.accountNo}
+    crumbs={crumbs} title={title} titleId={transaction ? String(transaction.id) : accountIdentity?.accountNo ?? clientIdentity?.accountNo}
+    tabs={showAccountTabs ? [accountType, 'General'] : !preview && route && !kind ? ['Client 360', 'General'] : undefined}
+    tab={generalRoute || accountGeneralRoute ? 1 : 0}
+    onTabChange={(index) => {
+      if (showAccountTabs && accountPath) navigate(`${accountPath}${index === 1 ? '/general' : ''}`);
+      else if (route) navigate(`/clients/${route[1]}${index === 1 ? '/general' : ''}`);
+    }}
     status={status ? statusProps(status) : undefined} meta={meta}
     actions={<>
-      {route && <Button label={kind ? 'Client 360' : 'Client directory'} variant="ghost" icon={<Icon icon="kasturi:arrow-left" />} onClick={() => navigate(kind ? `/clients/${route[1]}` : '/clients')} />}
-      {kind && account && <Button label="Refresh" variant="secondary" icon={<Icon icon="kasturi:refresh-cw" />} isLoading={accountRequest.loading} busyLabel="Refreshing…" onClick={accountRequest.refresh} />}
+      {route && <Button label={returnToAccount ? 'Savings account' : kind ? 'Client 360' : 'Client directory'} variant="ghost" icon={<Icon icon="kasturi:arrow-left" />} onClick={() => navigate(returnToAccount && accountPath ? accountPath : kind ? `/clients/${route[1]}` : '/clients')} />}
+      {kind && (accountIdentity || transaction) && <Button label="Refresh" variant="secondary" icon={<Icon icon="kasturi:refresh-cw" />} isLoading={current.loading} busyLabel="Refreshing…" onClick={current.refresh} />}
       <Button label="Sign out" variant="ghost" icon={<Icon icon="kasturi:log-out" />} isLoading={signingOut} busyLabel="Signing out…" onClick={signOut} />
     </>}
   >
@@ -351,9 +440,30 @@ function Workspace({ session, url, navigate, onSignedOut }: {
     {signOutError && <Failure error={signOutError} />}
     {directory && <Directory initialQuery={url.searchParams.get('q') ?? ''} navigate={navigate} />}
     {route && current.result?.error && <Failure error={current.result.error} retry={current.refresh} />}
-    {route && !current.result && <Loading label={kind ? 'Loading account details…' : 'Loading Client 360…'} />}
+    {route && !current.result && <Loading label={transactionRoute ? 'Loading transaction…' : kind ? 'Loading account details…' : 'Loading Client 360…'} />}
     {client && clientRequest.result?.readAt && <ClientDetails record={client} navigate={navigate} readAt={clientRequest.result.readAt} />}
-    {kind && account && accountRequest.result?.readAt && <AccountDetails account={account} kind={kind} readAt={accountRequest.result.readAt} />}
+    {profile && profileRequest.result?.readAt && <ClientGeneral record={profile} readAt={profileRequest.result.readAt} />}
+    {savingsGeneral && <SavingsGeneral key={accountPath} record={savingsGeneral} />}
+    {loanGeneral && <LoanGeneral key={accountPath} record={loanGeneral} />}
+    {transaction && <SavingsTransactionDetails record={transaction} />}
+    {deniedAction && <Banner status="warning" role="alert" title="Savings action unavailable"
+      description={writesEnabled ? 'This action requires a staff role with the native permission.' : 'Savings commands are unavailable on this review instance.'} />}
+    {writesEnabled && !deniedAction && kind === 'savings' && accountPath && lockKey && account && savingsActions.length > 0 && <SavingsActions
+      key={accountPath} accountPath={accountPath} account={account} actions={savingsActions} command={command}
+      attempt={savingsAttempts[accountPath] ?? readSavingsLock(lockKey)}
+      onAttempt={(attempt) => {
+        storeSavingsLock(lockKey, attempt);
+        setSavingsAttempts((current) => ({ ...current, [accountPath]: attempt }));
+        if (attempt?.stage === 'accepted' && command && window.location.pathname === url.pathname) navigate(accountPath);
+      }}
+      onConfirmed={() => storeSavingsLock(lockKey)}
+      onSelect={(action) => navigate(`${accountPath}/actions/${action}`)}
+      onClose={() => navigate(accountPath)}
+      onViewTransaction={(id) => navigate(`${accountPath}/transactions/${id}`)}
+      refreshAccount={accountRequest.refresh} refreshing={accountRequest.loading} />}
+    {!command && kind && account && accountRequest.result?.readAt && <AccountDetails account={account} kind={kind}
+      readAt={accountRequest.result.readAt} transactionPath={!preview && kind === 'savings' && accountPath
+        ? `${accountPath}/transactions` : undefined} navigate={navigate} />}
     {!directory && !route && <Section title="Page unavailable"><RecordLink to="/clients" navigate={navigate}>Client directory</RecordLink></Section>}
   </AppShell>;
 }

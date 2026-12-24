@@ -1,0 +1,15 @@
+{
+  "source": "apache/fineract",
+  "sourceCommit": "c643dab306fe29798951591ce825fd5e5272923e",
+  "scope": "Reviewed V4 staff bindings. A native path can expose several distinct business actions.",
+  "bindings": [
+    { "method": "GET", "nativePath": "/clients", "action": "Search client directory", "coverage": "partial", "evidence": "Existing connected R1; scope is search and a bounded result set" },
+    { "method": "GET", "nativePath": "/clients/{clientId}", "action": "Read Client 360 summary", "coverage": "partial", "evidence": "Existing connected R1; general-profile fields and related workspaces remain separate" },
+    { "method": "GET", "nativePath": "/clients/{clientId}/accounts", "action": "Discover linked savings and loans", "coverage": "partial", "evidence": "Existing connected R1; summaries limited to authorized linked accounts" },
+    { "method": "GET", "nativePath": "/savingsaccounts/{accountId}", "action": "Read linked savings detail and transaction history", "coverage": "partial", "evidence": "Existing connected R1; the V4 projection exposes selected fields" },
+    { "method": "GET", "nativePath": "/loans/{loanId}", "action": "Read linked loan detail", "coverage": "partial", "evidence": "Existing connected R1; schedule, instructions and transactions require separate bindings" },
+    { "method": "GET", "nativePath": "/savingsaccounts/{accountId}/transactions/template", "action": "Load native payment transaction template", "coverage": "implemented-pending-connected", "evidence": "Savings cash-action slice; mock upstream verification only" },
+    { "method": "POST", "nativePath": "/savingsaccounts/{accountId}/transactions", "command": "deposit", "action": "Submit a native savings deposit", "coverage": "implemented-pending-connected", "evidence": "Savings cash-action slice; mock upstream verification only" },
+    { "method": "POST", "nativePath": "/savingsaccounts/{accountId}/transactions", "command": "withdrawal", "action": "Submit a native savings withdrawal", "coverage": "implemented-pending-connected", "evidence": "Savings cash-action slice; mock upstream verification only" }
+  ]
+}
