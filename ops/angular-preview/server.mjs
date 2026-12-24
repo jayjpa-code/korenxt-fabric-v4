@@ -10,6 +10,9 @@ const variant = process.env.ANGULAR_VARIANT;
 if (!/^[a-f0-9]{40}$/.test(revision ?? '') || !['original', 'themed'].includes(variant)) {
   throw new Error('Set the full review revision and Angular build variant.');
 }
+if (provenance.variant !== variant || !/^[a-f0-9]{40}$/.test(provenance.checkoutSha ?? '')) {
+  throw new Error('The packaged Angular build provenance does not match the configured variant.');
+}
 
 const types = {
   '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8',
@@ -17,11 +20,12 @@ const types = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon',
   '.gif': 'image/gif', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf',
+  '.txt': 'text/plain; charset=utf-8',
 };
 const logo = process.env.ANGULAR_LOGO_PATH ? await readFile(process.env.ANGULAR_LOGO_PATH) : null;
 const logoType = logo && types[extname(process.env.ANGULAR_LOGO_PATH).toLowerCase()];
-if (logo && (!logoType?.startsWith('image/') || logo.length > 2_097_152)) {
-  throw new Error('Supply an approved image file under 2 MiB.');
+if (logo && (!['image/png', 'image/jpeg', 'image/webp'].includes(logoType) || logo.length > 2_097_152)) {
+  throw new Error('Supply the approved PNG, JPEG or WebP logo under 2 MiB.');
 }
 
 function send(res, req, status, type, body) {
