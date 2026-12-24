@@ -10,8 +10,8 @@ const variant = process.env.ANGULAR_VARIANT;
 if (!/^[a-f0-9]{40}$/.test(revision ?? '') || !['original', 'themed'].includes(variant)) {
   throw new Error('Set the full review revision and Angular build variant.');
 }
-if (provenance.variant !== variant || !/^[a-f0-9]{40}$/.test(provenance.checkoutSha ?? '')) {
-  throw new Error('The packaged Angular build provenance does not match the configured variant.');
+if (provenance.variant !== variant || provenance.checkoutSha !== revision) {
+  throw new Error('The packaged Angular build provenance does not match the configured variant and revision.');
 }
 
 const types = {
