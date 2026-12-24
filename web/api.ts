@@ -109,6 +109,44 @@ export interface ClientProfileRecord {
   };
 }
 
+interface ClientPortfolioAccount {
+  id: number;
+  accountNo: string;
+  productName: string;
+  status: string;
+  active: boolean;
+  closed: boolean;
+  closedDate: string | null;
+  currency: string | null;
+}
+
+export interface ClientPortfolioLoan extends ClientPortfolioAccount {
+  originalLoan: string | null;
+  loanBalance: string | null;
+  amountPaid: string | null;
+  loanType: string | null;
+  inArrears: boolean;
+}
+
+export interface ClientPortfolioSavings extends ClientPortfolioAccount {
+  lastActive: string | null;
+  balance: string | null;
+  actions: SavingsAction[];
+}
+
+export interface ClientPortfolioGroup<T> {
+  rows: T[];
+  restricted: boolean;
+  incomplete?: boolean;
+}
+
+export interface ClientPortfolioRecord extends ClientProfileRecord {
+  portfolio: {
+    loans: ClientPortfolioGroup<ClientPortfolioLoan>;
+    savings: ClientPortfolioGroup<ClientPortfolioSavings>;
+  };
+}
+
 export interface AccountRecord {
   account: Account;
   kind: AccountKind;

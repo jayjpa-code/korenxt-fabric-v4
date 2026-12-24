@@ -14,7 +14,7 @@ import { AppShell, Button, KasturiPortals, KpiTile, LedgerTable, Money, Section,
 import type { LedgerColumn, LedgerRow, StatusChipProps } from '@mifos/kasturi';
 import { kasturiTheme } from '@mifos/kasturi/theme';
 import { request, RequestError } from './api';
-import type { Account, AccountKind, AccountRecord, BankProfile, Client, ClientProfileRecord, ClientRecord, LoanGeneralRecord, SavingsAction, SavingsGeneralRecord, SavingsHistoryRecord, SavingsTransactionRecord, Session } from './api';
+import type { Account, AccountKind, AccountRecord, BankProfile, Client, ClientPortfolioRecord, ClientRecord, LoanGeneralRecord, SavingsAction, SavingsGeneralRecord, SavingsHistoryRecord, SavingsTransactionRecord, Session } from './api';
 import { ClientGeneral } from './ClientGeneral';
 import { SavingsActions } from './SavingsActions';
 import type { SavingsAttempt } from './SavingsActions';
@@ -389,7 +389,7 @@ function Workspace({ session, url, navigate, onSignedOut }: {
   const page = financePages.find(({ path }) => path === url.pathname.replace(/\/$/, ''));
   const kind = route?.[2] as AccountKind | undefined;
   const clientRequest = useRead<ClientRecord>(route && !kind && !generalRoute ? `/clients/${route[1]}` : null);
-  const profileRequest = useRead<ClientProfileRecord>(generalRoute ? `/clients/${generalRoute[1]}?view=general` : null);
+  const profileRequest = useRead<ClientPortfolioRecord>(generalRoute ? `/clients/${generalRoute[1]}?view=general-portfolio` : null);
   const accountPath = route && kind ? `/clients/${route[1]}/${kind}/${route[3]}` : null;
   const accountRequest = useRead<AccountRecord>(accountGeneralRoute || transactionRoute || historyRoute ? null : accountPath);
   const historyRequest = useRead<SavingsHistoryRecord>(historyRoute ? `${accountPath}?view=transactions` : null);
@@ -471,7 +471,7 @@ function Workspace({ session, url, navigate, onSignedOut }: {
     {route && current.result?.error && <Failure error={current.result.error} retry={current.refresh} />}
     {route && !current.result && <Loading label={transactionRoute ? 'Loading transaction…' : kind ? 'Loading account details…' : 'Loading Client 360…'} />}
     {client && clientRequest.result?.readAt && <ClientDetails record={client} navigate={navigate} readAt={clientRequest.result.readAt} />}
-    {profile && profileRequest.result?.readAt && <ClientGeneral record={profile} readAt={profileRequest.result.readAt} />}
+    {profile && profileRequest.result?.readAt && <ClientGeneral key={profile.client.id} record={profile} readAt={profileRequest.result.readAt} writesEnabled={writesEnabled} />}
     {savingsGeneral && <SavingsGeneral key={accountPath} record={savingsGeneral} />}
     {loanGeneral && <LoanGeneral key={accountPath} record={loanGeneral} />}
     {transaction && <SavingsTransactionDetails record={transaction} />}

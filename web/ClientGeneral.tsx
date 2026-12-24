@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
+import { Banner } from '@astryxdesign/core/Banner';
+import { VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { Section, useTenant } from '@mifos/kasturi';
 import { formatDate } from '@mifos/kasturi/format';
-import type { ClientProfileRecord } from './api';
+import type { ClientPortfolioRecord } from './api';
+import { ClientPortfolio } from './ClientPortfolio';
 
 function Fields({ entries }: { entries: [string, ReactNode][] }) {
   return <dl className="fabric-client-fields">
@@ -13,8 +16,8 @@ function Fields({ entries }: { entries: [string, ReactNode][] }) {
   </dl>;
 }
 
-export function ClientGeneral({ record, readAt }: { record: ClientProfileRecord; readAt: string }) {
-  const { client, general } = record;
+export function ClientGeneral({ record, readAt, writesEnabled }: { record: ClientPortfolioRecord; readAt: string; writesEnabled: boolean }) {
+  const { client, general, portfolio } = record;
   const tenant = useTenant({});
   const identity: [string, ReactNode][] = [
     ['Office', client.officeName],
@@ -32,10 +35,15 @@ export function ClientGeneral({ record, readAt }: { record: ClientProfileRecord;
     ['Email', general.emailAddress],
   ];
 
-  return <Section title="General" asOf={readAt} padding={0}>
-    <div className="fabric-client-general">
-      <Fields entries={identity} />
-      <Fields entries={other} />
-    </div>
-  </Section>;
+  return <VStack gap={4}>
+    <Section title="General" asOf={readAt} padding={0}>
+      <div className="fabric-client-general">
+        <Fields entries={identity} />
+        <Fields entries={other} />
+      </div>
+    </Section>
+    <ClientPortfolio clientId={client.id} portfolio={portfolio} writesEnabled={writesEnabled} />
+    <Banner status="info" title="Additional views unavailable"
+      description="Performance History, Upcoming Charges, fixed and recurring deposits, shares, and collaterals are unavailable in this review." />
+  </VStack>;
 }

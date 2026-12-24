@@ -2,6 +2,7 @@ import { savingsGeneralView } from './savings-general.mjs';
 import { loanGeneralDecimals, loanGeneralView } from './loan-general.mjs';
 import { ApiError } from './api-error.mjs';
 import { createFinanceBindings } from './finance.mjs';
+import { clientPortfolioDecimals, clientPortfolioRow } from './client-portfolio.mjs';
 
 export { ApiError } from './api-error.mjs';
 
@@ -129,21 +130,50 @@ export function createNativeClient(baseUrl, tenant) {
   }
 
   async function general(clientId, actor) {
-    const client = await read('clients/' + clientId, actor);
-    return {
-      client: clientView(client),
-      general: {
-        externalId: optionalText(client.externalId),
-        activationDate: nativeDate(client.activationDate),
-        staffName: optionalText(client.staffName),
-        groups: Array.isArray(client.groups)
-          ? client.groups.map(group => optionalText(group?.name)).filter(Boolean)
-          : [],
-        clientType: optionalText(client.clientType?.name),
-        mobileNo: optionalText(client.mobileNo),
-        emailAddress: optionalText(client.emailAddress),
-      },
+    return clientGeneralView(await read('clients/' + clientId, actor));
+  }
+
+  async function generalPortfolio(clientId, actor) {
+    const client = await general(clientId, actor);
+    const readPortfolio = (path) => request(path, { authorization: actor.authorization, decimalFields: clientPortfolioDecimals });
+    const scoped = async (path) => {
+      try {
+        return await readPortfolio(path);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 403) return null;
+        throw error;
+      }
     };
+    const accounts = await scoped(`clients/${clientId}/accounts`);
+    if (accounts !== null && (typeof accounts !== 'object' || Array.isArray(accounts))) {
+      throw new ApiError(502, 'Fineract returned an unreadable client account list.');
+    }
+
+    const project = async (kind, entries = []) => {
+      if (accounts === null) return { rows: [], restricted: true };
+      if (!Array.isArray(entries)) throw new ApiError(502, 'Fineract returned an unreadable client account group.');
+      const eligible = entries.filter(entry => kind === 'loans' || !entry?.depositType?.value || entry.depositType.value === 'Savings');
+      const results = await Promise.all(eligible.map(async (entry) => {
+        if (!isNativeId(entry?.id)) throw new ApiError(502, 'Fineract returned an invalid linked account.');
+        const account = await scoped(accountPath(kind, entry.id));
+        if (account === null) return null;
+        if (account?.id !== entry.id || (account.clientId != null && account.clientId !== clientId)) {
+          throw new ApiError(502, 'Fineract returned a mismatched linked account.');
+        }
+        return clientPortfolioRow(kind, entry, account, actor.savingsActions, nativeDate);
+      }));
+      return {
+        rows: results.filter(Boolean),
+        restricted: results.includes(null),
+        incomplete: results.includes(undefined),
+      };
+    };
+
+    const [loans, savings] = await Promise.all([
+      project('loans', accounts?.loanAccounts),
+      project('savings', accounts?.savingsAccounts),
+    ]);
+    return { ...client, portfolio: { loans, savings } };
   }
 
   async function clientAccounts(clientId, actor) {
@@ -336,7 +366,7 @@ export function createNativeClient(baseUrl, tenant) {
   }
 
   return {
-    signIn, search, detail, general, account, savingsGeneral, loanGeneral,
+    signIn, search, detail, general, generalPortfolio, account, savingsGeneral, loanGeneral,
     savingsTransactionDetails, savingsHistory, savingsTransactionTemplate, prepareSavingsTransaction,
     finance: createFinanceBindings(read),
   };
@@ -382,6 +412,23 @@ function clientView(client) {
     accountNo: client.accountNo,
     officeName: client.officeName,
     status: client.status?.value ?? 'Unknown',
+  };
+}
+
+function clientGeneralView(client) {
+  return {
+    client: clientView(client),
+    general: {
+      externalId: optionalText(client.externalId),
+      activationDate: nativeDate(client.activationDate),
+      staffName: optionalText(client.staffName),
+      groups: Array.isArray(client.groups)
+        ? client.groups.map(group => optionalText(group?.name)).filter(Boolean)
+        : [],
+      clientType: optionalText(client.clientType?.name),
+      mobileNo: optionalText(client.mobileNo),
+      emailAddress: optionalText(client.emailAddress),
+    },
   };
 }
 
