@@ -16,6 +16,8 @@ Use actual Kasturi React components across staff, customer and field surfaces. A
 
 Use the [execution playbook](docs/execution/PLAYBOOK.md) for agent assignments, shared dependencies, wave gates and owner review. Track [release evidence](docs/releases/README.md) at the exact commit and candidate image. The Studio frontends and their native results require owner sign-off before the SaaS Control Centre Tower. GCP and marketplace work follow approved deployment scope.
 
+Bank A is the sole synthetic owner review and the candidate template for future banks. Keep the accepted build available while qualifying each isolated Bank A candidate. Deliver exact runtime provenance, role-specific test steps, and private verified access. JP's acceptance gates promotion and same-build Bank B template qualification. Bank B remains a private engineering fixture. Use the [Bank A parity scope](docs/parity/BANK_A_REVIEW_SCOPE.md) for the first review journeys.
+
 ## Verified progress
 
 See the [recorded baseline](docs/releases/README.md#verified-baseline) for public main, the open savings candidate, and outstanding connected banking evidence. Treat the scope register as planned until the appropriate tests prove an entry.
