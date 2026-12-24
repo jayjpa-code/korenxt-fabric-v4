@@ -58,6 +58,7 @@ export function SavingsTransactions({ record, accountPath, navigate }: {
     debit: entry.debit ? entry.amount : 'N/A',
     credit: entry.debit ? 'N/A' : entry.amount,
     balance: entry.runningBalance,
+    action: String(entry.id),
     ...(entry.reversed && { state: 'reversed' }),
   }));
 
