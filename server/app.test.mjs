@@ -76,7 +76,7 @@ test('connected view uses the native actor and preserves exact amounts and denia
       '/v1/savingsaccounts/7?associations=transactions': `{"id":7,"accountNo":"0007","currency":{"code":"PHP"},
         "summary":{"accountBalance":1.01},"transactions":[
           {"id":10,"date":[2026,12,2],"transactionType":{"value":"Deposit"},"currency":{"code":"PHP"},"amount":1.01},
-          {"id":11,"accountId":7,"date":[2026,12,2],"transactionType":{"value":"Withdrawal"},"reversed":true,
+          {"id":11,"accountId":7,"date":[2026,12,2],"transactionType":{"value":"Withdrawal","withdrawal":true},"reversed":true,
             "currency":{"code":"PHP","displayLabel":"Philippine Peso"},"amount":90071992547409.93,"runningBalance":90071992547410.01,
             "note":"Synthetic note","paymentDetailData":{"paymentType":{"name":"Cash"},"receiptNumber":"000044",
             "internalFixtureField":"omit"}}
@@ -147,6 +147,18 @@ test('connected view uses the native actor and preserves exact amounts and denia
   assert.equal(calls.includes('/v1/savingsaccounts/8'), false);
   const { account } = await (await fetch(base + '/api/clients/1/savings/7', auth)).json();
   assert.deepEqual(account.transactions, [{ id: 10, date: '2026-12-02', type: 'Deposit', amount: '1.01' }]);
+  const historyView = savings => `${base}/api/clients/1/savings/${savings}?view=transactions`;
+  assert.equal((await fetch(historyView(7))).status, 401);
+  assert.equal((await fetch(historyView(9), auth)).status, 403);
+  assert.equal((await fetch(historyView(8), auth)).status, 404);
+  assert.equal((await fetch(historyView(7) + '&associations=all', auth)).status, 400);
+  const history = await (await fetch(historyView(7), auth)).json();
+  assert.deepEqual(history.account.transactions, account.transactions);
+  assert.deepEqual(history.history.map(({ id, debit, reversed, amount, runningBalance }) =>
+    [id, debit, reversed, amount, runningBalance]), [
+    [10, false, false, '1.01', null],
+    [11, true, true, '90071992547409.93', '90071992547410.01'],
+  ]);
   const transactionView = (client, savings, transaction) =>
     `${base}/api/clients/${client}/savings/${savings}/transactions/${transaction}`;
   assert.equal((await fetch(transactionView(1, 7, 11))).status, 401);

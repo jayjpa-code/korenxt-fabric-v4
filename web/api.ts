@@ -64,6 +64,21 @@ export interface SavingsTransactionRecord {
   } | null;
 }
 
+export interface SavingsHistoryRecord {
+  account: Account;
+  history: {
+    id: number;
+    date: string;
+    type: string;
+    amount: string | null;
+    runningBalance: string | null;
+    externalId: string | null;
+    debit: boolean;
+    accrual: boolean;
+    reversed: boolean;
+  }[];
+}
+
 export interface Account {
   id: number;
   accountNo: string;

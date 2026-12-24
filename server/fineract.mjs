@@ -196,13 +196,7 @@ export function createNativeClient(baseUrl, tenant) {
   }
 
   async function savingsTransactionDetails(clientId, accountId, transactionId, actor) {
-    const path = await linkedAccountPath(clientId, 'savings', accountId, actor);
-    const account = await request(path + '?associations=transactions', {
-      authorization: actor.authorization, decimalFields: SAVINGS_TRANSACTION_DECIMALS,
-    });
-    if (account?.id !== accountId || !Array.isArray(account.transactions)) {
-      throw new ApiError(502, 'Fineract returned incomplete savings activity.');
-    }
+    const account = await savingsActivity(clientId, accountId, actor);
     const transaction = account.transactions.find(entry => entry?.id === transactionId);
     if (!transaction) throw new ApiError(404, 'This transaction is unavailable for the selected account.');
     const currency = transaction.currency?.code;
@@ -236,6 +230,40 @@ export function createNativeClient(baseUrl, tenant) {
         bankNumber: optionalText(payment.bankNumber),
       } : null,
     };
+  }
+
+  async function savingsActivity(clientId, accountId, actor) {
+    const path = await linkedAccountPath(clientId, 'savings', accountId, actor);
+    const account = await read(path + '?associations=transactions', actor, {
+      decimalFields: SAVINGS_TRANSACTION_DECIMALS,
+    });
+    if (account?.id !== accountId || !Array.isArray(account.transactions)) {
+      throw new ApiError(502, 'Fineract returned incomplete savings activity.');
+    }
+    return account;
+  }
+
+  async function savingsHistory(clientId, accountId, actor) {
+    const account = await savingsActivity(clientId, accountId, actor);
+    const history = account.transactions.map(entry => {
+      const type = entry?.transactionType;
+      const date = nativeDate(entry?.date);
+      if (!isNativeId(entry?.id) || !type?.value || !date) {
+        throw new ApiError(502, 'Fineract returned incomplete savings activity.');
+      }
+      return {
+        id: entry.id,
+        date,
+        type: type.value,
+        amount: optionalText(entry.amount),
+        runningBalance: optionalText(entry.runningBalance),
+        externalId: optionalText(entry.externalId),
+        debit: [type.withdrawal, type.feeDeduction, type.overdraftInterest, type.withholdTax].includes(true),
+        accrual: type.accrual === true,
+        reversed: entry.reversed === true,
+      };
+    });
+    return { account: accountView(account, 'savings'), history };
   }
 
   async function savingsGeneral(clientId, accountId, actor) {
@@ -309,7 +337,7 @@ export function createNativeClient(baseUrl, tenant) {
 
   return {
     signIn, search, detail, general, account, savingsGeneral, loanGeneral,
-    savingsTransactionDetails, savingsTransactionTemplate, prepareSavingsTransaction,
+    savingsTransactionDetails, savingsHistory, savingsTransactionTemplate, prepareSavingsTransaction,
     finance: createFinanceBindings(read),
   };
 

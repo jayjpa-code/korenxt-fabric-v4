@@ -44,6 +44,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+.fabric-savings-transactions :is(th, td):nth-last-child(-n + 4):not(:last-child):not([colspan]) {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 /* The pinned AppShell supplies presentation-only actions for its showcase.
    Fabric exposes the wired actions for the current review in the page header. */
 .kasturi-rail [aria-label='Search (/)'],
